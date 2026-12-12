@@ -223,7 +223,7 @@ function probePanel(p) { sel = null; selRing.setLatLng([p.lat, p.lon]).addTo(map
   <div class="panel uc small">🚧 Live readings coming once IrriCheck gives us data access.</div>
   <div class="find"><input id="q" placeholder="Find a tree, e.g. P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn alt" id="go">Find</button></div>`; bindFind(); }
 $('#pl').innerHTML = (D.probes || []).map(p => `<div class="ev"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><span class="d">Block ${p.block}</span> <span class="tag">${p.block <= 3 ? 'P1' : 'P2'}</span>${p.block === 2 ? ' <span class="tag">rain gauge</span>' : ''}<div class="small muted">Probe ${esc(p.serial)} · nearest tree ${esc(p.near)}</div></div><button class="btn alt" data-pb="${p.block}">Show on map</button></div>
-<div class="small muted" style="margin-top:6px">Soil moisture: – · Water level: – ${p.block === 2 ? '· Rain: –' : ''}</div></div>`).join('');
+<div class="pgrid"><div><span>Topsoil 0–400 mm</span><b>– mm</b></div><div><span>Bottomsoil 400–800 mm</span><b>– mm</b></div><div><span>Next irrigation</span><b>–</b></div><div><span>Soil temp 100 mm</span><b>– °C</b></div>${p.block === 2 ? '<div><span>Rain today</span><b>– mm</b></div>' : ''}</div></div>`).join('');
 $('#pl').addEventListener('click', e => { const b = e.target.closest('[data-pb]'); if (!b) return; const p = D.probes.find(x => x.block === +b.dataset.pb); show('map'); centerOn([p.lat, p.lon], 18); probePanel(p); });
 
 /* ---------- field log ---------- */
