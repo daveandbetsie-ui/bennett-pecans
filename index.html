@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bennett pecans</title>
+<meta name="theme-color" content="#3b2416">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="lbox">
+    <img src="icons/icon-192.png" alt="" width="72" height="72">
+    <h1>Bennett pecans</h1>
+    <p class="muted">Sign in with the email and password set up for you.</p>
+    <form id="lf" class="f">
+      <label>Email<input type="email" name="email" autocomplete="username" required></label>
+      <label>Password<input type="password" name="pw" autocomplete="current-password" required></label>
+      <button class="btn">Sign in</button>
+      <p class="small" id="lmsg" role="status"></p>
+    </form>
+  </div>
+</div>
+
+<div id="app" hidden>
+<header>
+  <div class="hrow"><h1>Bennett pecans</h1><span id="sync" class="st">…</span><button id="menu" class="hb" aria-label="Account">⋯</button></div>
+  <nav id="tabs">
+    <button data-v="map" aria-selected="true">Map</button>
+    <button data-v="obs">Field log</button>
+    <button data-v="leaf">Leaf sap</button>
+    <button data-v="soil">Soil</button>
+    <button data-v="feed">Sprays &amp; fert.</button>
+    <button data-v="rain">Rain</button>
+    <button data-v="files">Documents</button>
+    <button data-v="blocks">Irrigation</button>
+  </nav>
+</header>
+<div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="out">Sign out</button></div>
+
+<section class="view on" id="map">
+  <div id="lmap"></div>
+  <div class="mctl">
+    <button id="gps" aria-label="Show my position" title="My position">◎</button>
+    <button id="lyr" aria-label="Colour by" title="Colour by">◑</button>
+    <button id="sat" aria-label="Satellite on or off" title="Satellite">🛰</button>
+  </div>
+  <div class="legend" id="leg"></div>
+  <div class="sheet" id="sheet">
+    <div id="here" class="here" hidden></div>
+    <div id="tp"><p class="muted small">Tap <b>◎</b> to show where you are. The nearest tree comes up here. Or tap any tree.</p>
+      <div class="find"><input id="q" placeholder="P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn" id="go">Find</button></div></div>
+  </div>
+</section>
+
+<section class="view" id="obs"><div class="wrap">
+  <div class="panel" id="otree" hidden></div>
+  <div class="panel"><h3>Log a problem</h3>
+  <form class="f" id="of">
+    <div class="cols"><label>Tree ID<input name="tree" placeholder="P1-R07-T12" autocapitalize="characters"></label>
+    <label>or whole row<select name="row"><option value="">–</option></select></label></div>
+    <div class="small muted">What is it?</div><div class="cats" id="ocats"></div>
+    <label>How bad<select name="sev"><option value="low">Minor</option><option value="med" selected>Needs attention</option><option value="high">Urgent</option></select></label>
+    <label class="ph">📷 Add photos<input type="file" name="ph" accept="image/*" multiple></label>
+    <div id="phprev" class="phs"></div>
+    <label>What you saw<textarea name="note" rows="3" placeholder="e.g. black spots on nut shucks, about a third of the tree"></textarea></label>
+    <button class="btn" type="submit">Save to field log</button><p class="small" id="om" role="status"></p>
+  </form></div>
+  <div class="head"><h3>Logged problems</h3>
+  <span class="seg" id="obf"><button data-f="open" aria-pressed="true">Open</button><button data-f="all" aria-pressed="false">All</button><button data-f="done" aria-pressed="false">Resolved</button></span></div>
+  <select id="obc" aria-label="Filter by problem"><option value="">All problems</option></select>
+  <div class="feed" id="obl"></div>
+</div></section>
+
+<section class="view" id="leaf"><div class="wrap">
+  <div class="head"><div><h2 id="lt">Leaf sap analysis</h2><p class="muted small" id="ls"></p></div>
+  <span class="seg" id="lo"><button data-o="P1" aria-pressed="true">P1</button><button data-o="P2" aria-pressed="false">P2</button></span></div>
+  <div class="chips" id="lp"></div>
+  <svg class="chart" id="lc" role="img" aria-label="Trend of the selected element against its standard"></svg>
+  <p class="small muted">Shortlands Laboratory results. Dashed line: the lab's standard. One sample is dated 11/09/2023 in the sheet, between Oct and Dec 2022; probably 11/11/2022.</p>
+  <h3>Latest sample, <span id="ld"></span></h3>
+  <div class="scroll"><table class="tbl" id="lt2"><thead><tr><th>Element</th><th>Result</th><th>Standard</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+  <p class="small muted">Status bands are a rough reading of result ÷ standard: under 50% critical, 50–90% low, 90–110% on standard, over 110% high.</p>
+</div></section>
+
+<section class="view" id="soil"><div class="wrap">
+  <h2>Soil and leaf tissue</h2>
+  <p class="muted small">Block 1 / Soil 1 = P1, Block 2 / Soil 2 = P2. "Trees" samples were taken in the tree row; the others between rows.</p>
+  <div class="scroll"><table class="tbl" id="st"></table></div>
+  <p class="small muted" id="srec"></p>
+  <h3>Leaf tissue (dried leaf), NviroTek, 15 Feb 2024</h3>
+  <div class="scroll"><table class="tbl" id="tt"></table></div>
+</div></section>
+
+<section class="view" id="feed"><div class="wrap">
+  <div class="head"><h2>Sprays and fertiliser</h2>
+  <span class="seg" id="fo"><button data-o="all" aria-pressed="true">Both</button><button data-o="P1" aria-pressed="false">P1</button><button data-o="P2" aria-pressed="false">P2</button></span></div>
+  <div class="panel"><h3>Log an application</h3>
+  <form class="f" id="af">
+    <div class="cols"><label>Date<input type="date" name="date" required></label>
+    <label>Type<select name="type"><option value="F">Foliar spray</option><option value="G">Granular / soil</option><option value="L">Fertigation</option></select></label>
+    <label>Where<select name="where"><option value="both">P1 and P2</option><option value="P1">P1 only</option><option value="P2">P2 only</option><option value="blocks">Selected blocks</option></select></label></div>
+    <label id="bl" hidden>Blocks (e.g. 1,2)<input name="blocks" inputmode="numeric"></label>
+    <div id="pr" class="f"></div>
+    <button type="button" class="btn alt" id="addp">Add product</button>
+    <div class="cols"><label>Water (L/ha)<input name="water" inputmode="decimal"></label><label>Applied by<input name="by"></label></div>
+    <label>Notes<textarea name="note" rows="2"></textarea></label>
+    <button class="btn" type="submit">Save application</button><p class="small" id="am" role="status"></p>
+  </form></div>
+  <h3>History</h3><p class="muted small">Programme sheet Feb 2022 – Oct 2026, plus anything logged here.</p>
+  <div class="feed" id="fl"></div>
+  <h3>Last time each product went on</h3>
+  <div class="scroll"><table class="tbl" id="lastp"><thead><tr><th>Product</th><th>Last</th><th>Times</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="view" id="rain"><div class="wrap">
+  <h2>Rainfall</h2><p class="muted small">Season runs July to June.</p>
+  <div class="kpis"><div><div class="big" id="rs">–</div><div class="muted small">mm this season</div></div><div><div class="big" id="rm">–</div><div class="muted small">mm this month</div></div></div>
+  <div class="panel"><form class="f" id="rf"><div class="cols"><label>Date<input type="date" name="date" required></label><label>Millimetres<input name="mm" inputmode="decimal" required></label></div><label>Gauge / note<input name="note"></label><button class="btn">Save rain</button><p class="small" id="rmsg" role="status"></p></form></div>
+  <div class="bars" id="rb"></div>
+  <div class="scroll"><table class="tbl" id="rl"><thead><tr><th>Date</th><th>mm</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="view" id="files"><div class="wrap">
+  <h2>Documents</h2>
+  <div class="panel"><form class="f" id="df">
+    <label>File<input type="file" name="file" required></label>
+    <div class="cols"><label>Kind<select name="kind"><option>Soil analysis</option><option>Leaf sap analysis</option><option>Leaf tissue analysis</option><option>Irrigation</option><option>Layout / map</option><option>Advice / programme</option><option>Invoice / receipt</option><option>Other</option></select></label>
+    <label>Orchard<select name="orch"><option value="both">Both</option><option>P1</option><option>P2</option></select></label>
+    <label>Date<input type="date" name="date"></label></div>
+    <label>Note<input name="note"></label><button class="btn">Upload</button><p class="small" id="dmsg" role="status"></p></form></div>
+  <div id="dl"></div>
+</div></section>
+
+<section class="view" id="blocks"><div class="wrap">
+  <h2>Irrigation blocks</h2>
+  <p class="muted small">Irritech design CO094, 12 Oct 2020. Mainline 160 mm class 6; manifolds 125–75 mm PVC with HDPE ends; laterals 32–15 mm class 3. Tree counts come from the drawing.</p>
+  <div class="scroll"><table class="tbl" id="bt"><thead><tr><th>Block</th><th>Orchard</th><th>Area</th><th>Flow</th><th>Trees</th><th>Ukulinga</th><th>Barton</th><th>Suttex</th></tr></thead><tbody></tbody></table></div>
+  <p class="small muted">Block 6 shows 0.0 m³/h on the drawing: the flow was never filled in.</p>
+</div></section>
+</div>
+
+<script src="lib/leaflet.js"></script>
+<script src="lib/supabase.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,350 @@
+/* Bennett pecans orchard app */
+(() => {
+const SUPA_URL = 'https://avjaktfhboedogehztux.supabase.co';
+const SUPA_KEY = 'sb_publishable_r0WKwUth9gJdvJnj1wUO2w_f48DapyM';
+const sb = supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now() + Math.random().toString(16).slice(2));
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
+
+const D = window.DATA, ORCH = ['P1', 'P2'], YR = { P1: 2015, P2: 2016 };
+const CV = [{ n: 'Ukulinga', k: 'U', c: '#6cc24a' }, { n: 'Barton', k: 'B', c: '#f39c12' }, { n: 'Suttex', k: 'S', c: '#3b8bea' }, { n: 'Ukulinga (pollinator mark)', k: 'U', c: '#6cc24a' }];
+const BC = ['', '#e5533d', '#7bc96f', '#4f7df0', '#f1c40f', '#c062d6', '#20c5c5'];
+const BLK = { 1: [4.56, 93.8], 2: [4.32, 87.1], 3: [4.44, 88.8], 4: [4.67, 93.3], 5: [5.04, 101.0], 6: [5.07, 0] };
+const T = D.trees.map((a, i) => { const o = ORCH[a[0]]; return { i: i + 1, o, r: a[1], t: a[2], cv: a[3], b: a[4], lat: a[5], lon: a[6], add: a[7] === 1, id: `${o}-R${pad(a[1])}-T${pad(a[2])}` }; });
+T.forEach(t => t.code = `${t.id}-${CV[t.cv].k}${String(YR[t.o]).slice(2)}`);
+const byId = new Map(T.map(t => [t.id, t]));
+const COSL = Math.cos(-28.633 * Math.PI / 180);
+const dist = (a, b, c, d) => Math.hypot((a - c) * 111320, (b - d) * 111320 * COSL);
+function parseId(q) { q = String(q || '').trim().toUpperCase().replace(/\s+/g, ''); const m = q.match(/^P?([12])\D*R?(\d+)\D+T?(\d+)/); return m ? `P${m[1]}-R${pad(+m[2])}-T${pad(+m[3])}` : q; }
+
+/* ---------- state ---------- */
+let user = null, rows = { obs: [], apps: [], rain: [], notes: [], docs: [] };
+const TABLES = { obs: 'created_at', apps: 'app_date', rain: 'rain_date', notes: 'created_at', docs: 'created_at' };
+const KEY = { obs: 'id', apps: 'id', rain: 'rain_date', notes: 'id', docs: 'id' };
+let outbox = store.get('outbox', []);
+for (const k in TABLES) rows[k] = store.get('cache_' + k, []);
+
+/* ---------- photo store (IndexedDB) ---------- */
+const idb = (() => { let p; const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('bp', 1); r.onupgradeneeded = () => r.result.createObjectStore('blobs'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('blobs', mode); const r = fn(t.objectStore('blobs')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
+  return { put: (k, v) => tx('readwrite', s => s.put(v, k)), get: k => tx('readonly', s => s.get(k)), del: k => tx('readwrite', s => s.delete(k)) }; })();
+const urlCache = new Map();
+async function photoUrls(paths, bucket = 'photos') {
+  const need = paths.filter(p => !urlCache.has(bucket + p));
+  const local = need.filter(p => p.startsWith('local:'));
+  for (const p of local) { try { const b = await idb.get(p); if (b) urlCache.set(bucket + p, URL.createObjectURL(b)); } catch (e) { } }
+  const remote = need.filter(p => !p.startsWith('local:'));
+  if (remote.length && navigator.onLine) { try { const { data } = await sb.storage.from(bucket).createSignedUrls(remote, 3600 * 6); (data || []).forEach(d => d.signedUrl && urlCache.set(bucket + d.path, d.signedUrl)); } catch (e) { } }
+  return paths.map(p => urlCache.get(bucket + p) || '');
+}
+
+/* ---------- sync ---------- */
+function setSync(t) { $('#sync').textContent = t; }
+function syncLabel() { const n = outbox.length; setSync(!navigator.onLine ? (n ? `Offline · ${n} waiting` : 'Offline') : n ? `Sending ${n}…` : 'Up to date'); }
+function saveLocal(table) { store.set('cache_' + table, rows[table]); }
+function applyLocal(table, op, row) {
+  const k = KEY[table]; const L = rows[table]; const i = L.findIndex(r => r[k] === row[k]);
+  if (op === 'delete') { if (i >= 0) L.splice(i, 1); }
+  else if (i >= 0) L[i] = { ...L[i], ...row, _pending: true }; else L.unshift({ ...row, _pending: true });
+  saveLocal(table); redraw(table);
+}
+async function queue(table, op, row, photoKeys = []) {
+  outbox.push({ id: uuid(), table, op, row, photoKeys }); store.set('outbox', outbox);
+  applyLocal(table, op, row); syncLabel(); flush();
+}
+let flushing = false;
+async function flush() {
+  if (flushing || !navigator.onLine || !user) return; flushing = true;
+  try {
+    while (outbox.length) {
+      const it = outbox[0]; const row = { ...it.row };
+      if (it.photoKeys && it.photoKeys.length) {
+        const paths = [];
+        for (const k of it.photoKeys) {
+          if (!k.startsWith('local:')) { paths.push(k); continue; }
+          const blob = await idb.get(k); if (!blob) continue;
+          const path = `${row.id || uuid()}/${k.slice(6)}.jpg`;
+          const { error } = await sb.storage.from(it.bucket || 'photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+          if (error) throw error;
+          paths.push(path); urlCache.set((it.bucket || 'photos') + path, urlCache.get((it.bucket || 'photos') + k) || ''); await idb.del(k);
+        }
+        if (it.table === 'docs') row.path = paths[0]; else row.photos = paths;
+        it.photoKeys = paths; it.row = row; store.set('outbox', outbox);
+      }
+      const q = sb.from(it.table); const k = KEY[it.table];
+      let res;
+      if (it.op === 'insert') res = await q.upsert(row, { onConflict: k });
+      else if (it.op === 'update') { const { [k]: key, ...rest } = row; res = await q.update(rest).eq(k, key); }
+      else if (it.op === 'delete') res = await q.delete().eq(k, row[k]);
+      if (res.error) { if (/JWT|auth|401/.test(res.error.message)) throw res.error; console.warn(res.error); }
+      outbox.shift(); store.set('outbox', outbox);
+      const L = rows[it.table]; const j = L.findIndex(r => r[k] === row[k]); if (j >= 0 && it.op !== 'delete') { L[j] = { ...L[j], ...row }; delete L[j]._pending; saveLocal(it.table); }
+      syncLabel();
+    }
+  } catch (e) { console.warn('sync paused', e); setSync(`Waiting to send ${outbox.length}`); }
+  flushing = false; syncLabel(); redrawAll();
+}
+async function loadAll() {
+  if (!navigator.onLine) { syncLabel(); return; }
+  for (const t in TABLES) {
+    const { data, error } = await sb.from(t).select('*').order(TABLES[t], { ascending: false }).limit(5000);
+    if (!error && data) { const pend = rows[t].filter(r => r._pending); rows[t] = [...pend, ...data.filter(d => !pend.some(p => p[KEY[t]] === d[KEY[t]]))]; saveLocal(t); }
+  }
+  redrawAll(); syncLabel();
+}
+let chan = null;
+function realtime() {
+  if (chan) sb.removeChannel(chan);
+  chan = sb.channel('all');
+  for (const t in TABLES) chan.on('postgres_changes', { event: '*', schema: 'public', table: t }, p => {
+    const k = KEY[t]; const L = rows[t];
+    if (p.eventType === 'DELETE') { const i = L.findIndex(r => r[k] === p.old[k]); if (i >= 0) L.splice(i, 1); }
+    else { const i = L.findIndex(r => r[k] === p.new[k]); if (i >= 0) L[i] = p.new; else L.unshift(p.new); }
+    saveLocal(t); redraw(t);
+  });
+  chan.subscribe();
+}
+addEventListener('online', () => { syncLabel(); flush(); loadAll(); });
+addEventListener('offline', syncLabel);
+setInterval(() => { if (outbox.length) flush(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && user) { loadAll(); flush(); } });
+
+/* ---------- auth ---------- */
+async function startAuth() {
+  const { data } = await sb.auth.getSession();
+  onSession(data.session);
+  sb.auth.onAuthStateChange((_e, s) => onSession(s));
+}
+let started = false;
+function onSession(s) {
+  user = s ? s.user : null;
+  $('#login').hidden = !!user || (!navigator.onLine && store.get('wasIn', false));
+  $('#app').hidden = !user && !(!navigator.onLine && store.get('wasIn', false));
+  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; if (!started) { started = true; initMap(); loadAll(); realtime(); flush(); route(); } }
+  else if (!$('#app').hidden && !started) { started = true; initMap(); redrawAll(); route(); }
+}
+$('#lf').onsubmit = async e => { e.preventDefault(); const f = e.target; $('#lmsg').textContent = 'Signing in…';
+  const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.pw.value });
+  $('#lmsg').textContent = error ? (error.message.includes('Invalid') ? 'Email or password not recognised.' : error.message) : ''; };
+$('#menu').onclick = () => $('#acct').hidden = !$('#acct').hidden;
+$('#out').onclick = async () => { if (outbox.length && !confirmOnce($('#out'), 'Unsent entries will be lost. Tap again')) return; await sb.auth.signOut(); store.set('wasIn', false); location.reload(); };
+function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
+
+/* ---------- tabs ---------- */
+function show(v) { $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') drawLeaf(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
+
+/* ---------- map ---------- */
+let map, treeLayer, issueLayer, meMarker, meCircle, mode = 'cv', sel = null, sat, follow = false, watchId = null, selRing;
+const markers = new Map();
+function initMap() {
+  const rend = L.canvas({ padding: 0.3, tolerance: 6 });
+  map = L.map('lmap', { zoomControl: false, preferCanvas: true, renderer: rend, maxZoom: 21 });
+  sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 19, attribution: 'Imagery © Esri' }).addTo(map);
+  const irr = L.layerGroup().addTo(map);
+  D.main.forEach(m => L.polyline([[m[0], m[1]], [m[2], m[3]]], { color: '#8a5a2b', weight: 4, opacity: .9, interactive: false, renderer: rend }).addTo(irr));
+  D.man.forEach(m => L.polyline([[m[1], m[2]], [m[3], m[4]]], { color: BC[m[0]], weight: 3, interactive: false, renderer: rend }).addTo(irr));
+  for (const [k, p] of Object.entries(D.pts)) { const nm = k.startsWith('valve') ? 'Block ' + k.slice(5) + ' valve' : k; L.marker(p, { icon: L.divIcon({ className: '', html: `<span class="vlabel">${esc(nm)}</span>`, iconSize: null }), interactive: false }).addTo(irr); }
+  treeLayer = L.layerGroup().addTo(map);
+  T.forEach(t => { const m = L.circleMarker([t.lat, t.lon], { radius: 5, renderer: rend, weight: t.add ? 2 : 1, color: t.add ? '#000' : '#0006', fillOpacity: .95 }); m.on('click', () => pick(t, false)); m.addTo(treeLayer); markers.set(t.id, m); });
+  issueLayer = L.layerGroup().addTo(map);
+  selRing = L.circleMarker([0, 0], { radius: 11, color: '#ffd400', weight: 3, fill: false, interactive: false });
+  map.fitBounds(L.latLngBounds(T.map(t => [t.lat, t.lon])), { padding: [20, 20] });
+  map.on('zoomend', styleTrees); map.on('dragstart', () => { if (follow) { follow = false; $('#gps').classList.remove('on'); } });
+  styleTrees(); drawIssues();
+}
+function styleTrees() { if (!map) return; const z = map.getZoom(); const r = z >= 19 ? 7 : z >= 18 ? 5 : z >= 17 ? 3.5 : 2.2;
+  T.forEach(t => { const c = mode === 'blk' ? BC[t.b] : CV[t.cv].c; markers.get(t.id).setStyle({ radius: r, fillColor: c, fillOpacity: t.add ? .45 : .95 }); });
+  $('#leg').innerHTML = (mode === 'blk' ? [1, 2, 3, 4, 5, 6].map(b => `<span><i style="background:${BC[b]}"></i>Block ${b}</span>`) : CV.slice(0, 3).map(c => `<span><i style="background:${c.c}"></i>${c.n}</span>`)).join('') + '<span><i style="background:none;border:2px solid #000"></i>Not in 2021 sheet</span>'; }
+$('#lyr').onclick = () => { mode = mode === 'cv' ? 'blk' : 'cv'; styleTrees(); };
+$('#sat').onclick = () => { if (map.hasLayer(sat)) map.removeLayer(sat); else sat.addTo(map); };
+function drawIssues() { if (!issueLayer) return; issueLayer.clearLayers();
+  rows.obs.filter(o => o.status !== 'done').forEach(o => { const L2 = o.tree ? [byId.get(o.tree)].filter(Boolean) : T.filter(t => t.o + '-R' + pad(t.r) === o.row_id);
+    L2.forEach(t => L.circleMarker([t.lat, t.lon], { radius: 10, color: o.sev === 'high' ? '#ff2d2d' : '#ff9800', weight: 3, fill: false, interactive: false }).addTo(issueLayer)); }); }
+function centerOn(ll, z) { map.setView(ll, z ?? map.getZoom(), { animate: false }); const h = Math.max($('#sheet').offsetHeight, $('#map').offsetHeight * 0.5); map.panBy([0, h / 2], { animate: false }); }
+function pick(t, center) { sel = t; selRing.setLatLng([t.lat, t.lon]).addTo(map); if (center) centerOn([t.lat, t.lon], Math.max(map.getZoom(), 19)); panel(); }
+
+/* GPS */
+let lastFix = null;
+$('#gps').onclick = () => {
+  if (!('geolocation' in navigator)) { $('#here').hidden = false; $('#here').textContent = 'This phone does not share its location with the browser.'; return; }
+  follow = true; $('#gps').classList.add('on');
+  if (lastFix) centerOn([lastFix.lat, lastFix.lon], Math.max(map.getZoom(), 19));
+  if (watchId !== null) return;
+  $('#here').hidden = false; $('#here').textContent = 'Finding your position…';
+  watchId = navigator.geolocation.watchPosition(onFix, err => { $('#here').hidden = false; $('#here').textContent = err.code === 1 ? 'Location is blocked. Allow location for this app in your phone settings, then tap ◎ again.' : 'Can\'t get a GPS fix yet. Make sure location is on.'; watchId !== null && navigator.geolocation.clearWatch(watchId); watchId = null; follow = false; $('#gps').classList.remove('on'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+};
+function onFix(p) {
+  const lat = p.coords.latitude, lon = p.coords.longitude, acc = p.coords.accuracy; lastFix = { lat, lon, acc };
+  if (!meMarker) { meCircle = L.circle([lat, lon], { radius: acc, color: '#1a73e8', weight: 1, fillOpacity: .12, interactive: false }).addTo(map); meMarker = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 1000 }).addTo(map); centerOn([lat, lon], 19); }
+  meMarker.setLatLng([lat, lon]); meCircle.setLatLng([lat, lon]).setRadius(acc);
+  if (follow) centerOn([lat, lon]);
+  let best = null, bd = 1e9; for (const t of T) { const d = dist(lat, lon, t.lat, t.lon); if (d < bd) { bd = d; best = t; } }
+  const h = $('#here'); h.hidden = false;
+  if (bd > 60) { h.innerHTML = `You're about ${Math.round(bd)} m from the nearest tree (GPS ±${Math.round(acc)} m).`; return; }
+  h.innerHTML = `Nearest tree <b>${best.id}</b>, ${Math.round(bd)} m away · ${CV[best.cv].n} · GPS ±${Math.round(acc)} m`;
+  if (!sel || sel._auto || follow) { best._auto = true; if (sel !== best) pick(best, false); }
+}
+
+/* tree panel */
+function panel() {
+  const t = sel; if (!t) return;
+  const nb = T.filter(x => x.o === t.o && x.r === t.r).length;
+  const my = rows.notes.filter(n => n.tree === t.id);
+  const ob = rows.obs.filter(o => o.tree === t.id || o.row_id === t.o + '-R' + pad(t.r));
+  const ap = allApps().filter(a => appliesTo(a, t)).slice(0, 3);
+  $('#tp').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="tid">${t.id}</div><div class="muted small">${t.code} · no. ${String(t.i).padStart(4, '0')}</div></div><button class="btn go" id="logHere">Log a problem</button></div>
+  <dl class="kv"><dt>Cultivar</dt><dd>${CV[t.cv].n}${t.add ? ' (assumed; not in 2021 sheet)' : ''}</dd><dt>Orchard</dt><dd>${t.o}, planted Aug ${YR[t.o]}</dd><dt>Row / tree</dt><dd>Row ${t.r} (${nb} trees), tree ${t.t} from the west</dd><dt>Irrigation</dt><dd>Block ${t.b}</dd></dl>
+  ${ob.length ? '<h3>Field log</h3>' + ob.slice(0, 5).map(o => `<div class="small" style="margin:4px 0"><b>${esc(o.obs_date)}</b> ${esc((o.cats || []).join(', '))}${o.status === 'done' ? ' (resolved)' : ''}${o.row_id && !o.tree ? ' (whole row)' : ''}: ${esc(o.note || '')}</div>`).join('') : ''}
+  ${ap.length ? '<h3>Recent feeding</h3>' + ap.map(a => `<div class="small" style="margin:4px 0"><b>${esc(a.app_date)}</b> ${a.type === 'F' ? 'foliar' : a.type === 'L' ? 'fertigation' : 'granular'}: ${(a.products || []).map(p => esc(p.p)).join(', ')}</div>`).join('') : ''}
+  <h3>Notes</h3>${my.map(n => `<div class="small" style="margin:4px 0"><b>${esc(n.note_date)}</b> ${esc(n.body)}</div>`).join('') || '<div class="small muted">None yet.</div>'}
+  <form id="nf" class="f" style="margin-top:8px"><textarea name="body" rows="2" placeholder="Quick note on this tree" aria-label="Note"></textarea><button class="btn alt">Add note</button></form>
+  <div class="find"><input id="q" placeholder="Find another tree, e.g. P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn alt" id="go">Find</button></div>`;
+  $('#logHere').onclick = () => openLog(t);
+  $('#nf').onsubmit = e => { e.preventDefault(); const body = e.target.body.value.trim(); if (!body) return; queue('notes', 'insert', { id: uuid(), tree: t.id, note_date: today(), body }); };
+  bindFind();
+}
+function bindFind() { const go = () => { const id = parseId($('#q').value); const t = byId.get(id); if (t) { follow = false; $('#gps').classList.remove('on'); pick(t, true); } else { $('#q').value = ''; $('#q').placeholder = 'Not found, e.g. P2-R12-T30'; } };
+  $('#go').onclick = go; $('#q').onkeydown = e => { if (e.key === 'Enter') go(); }; }
+bindFind();
+function openLog(t) { show('obs'); const f = $('#of'); f.tree.value = t.id; f.row.value = '';
+  $('#otree').hidden = false; $('#otree').innerHTML = `<div class="tid" style="font-size:24px">${t.id}</div><div class="muted small">${CV[t.cv].n} · ${t.o} · row ${t.r}, tree ${t.t} · block ${t.b}</div>`; window.scrollTo(0, 0); }
+
+/* ---------- field log ---------- */
+const CATS = ['Disease / fungus', 'Scab', 'Root problem', 'Weeds', 'Irrigation leak or blockage', 'Ants', 'Rats / rodents', 'Insects', 'Nut damage', 'Broken branch', 'Other'];
+const SEV = { low: ['Minor', '#8a7a6c'], med: ['Needs attention', '#d9822b'], high: ['Urgent', '#c8412b'] };
+$('#ocats').innerHTML = CATS.map(c => `<label><input type="checkbox" name="cat" value="${esc(c)}">${esc(c)}</label>`).join('');
+$('#obc').insertAdjacentHTML('beforeend', CATS.map(c => `<option>${esc(c)}</option>`).join(''));
+const rowIds = [...new Set(T.map(t => t.o + '-R' + pad(t.r)))];
+$('#of').row.insertAdjacentHTML('beforeend', rowIds.map(r => `<option>${r}</option>`).join(''));
+let obf_ = 'open', pendingPhotos = [];
+function shrink(file) { return new Promise(res => { const img = new Image(); const u = URL.createObjectURL(file); img.onload = () => { const m = 1600, k = Math.min(1, m / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => res(b || file), 'image/jpeg', 0.8); }; img.onerror = () => { URL.revokeObjectURL(u); res(file); }; img.src = u; }); }
+$('#of').ph.onchange = async e => { for (const fl of e.target.files) { const b = await shrink(fl); const k = 'local:' + uuid(); await idb.put(k, b); urlCache.set('photos' + k, URL.createObjectURL(b)); pendingPhotos.push(k); } e.target.value = ''; drawPrev(); };
+function drawPrev() { $('#phprev').innerHTML = pendingPhotos.map(k => `<img src="${urlCache.get('photos' + k)}" alt="Photo to add">`).join(''); }
+$('#of').onsubmit = async e => { e.preventDefault(); const f = e.target; let tree = f.tree.value.trim() ? parseId(f.tree.value) : ''; const row = f.row.value;
+  if (tree && !byId.has(tree)) { $('#om').textContent = 'No tree ' + tree + '. Check the ID, or pick a row instead.'; return; }
+  if (!tree && !row) { $('#om').textContent = 'Give a tree ID or pick a row.'; return; }
+  const t = tree ? byId.get(tree) : null;
+  const rec = { id: uuid(), tree: tree || null, row_id: t ? t.o + '-R' + pad(t.r) : row, cats: [...f.querySelectorAll('[name=cat]:checked')].map(x => x.value), sev: f.sev.value, note: f.note.value.trim(), photos: pendingPhotos.slice(), status: 'open', obs_date: today(), lat: lastFix ? lastFix.lat : null, lon: lastFix ? lastFix.lon : null };
+  await queue('obs', 'insert', rec, pendingPhotos.slice());
+  pendingPhotos = []; drawPrev(); f.reset(); f.sev.value = 'med'; $('#otree').hidden = true;
+  $('#om').textContent = navigator.onLine ? 'Saved. Everyone will see it.' : 'Saved on this phone. It will send when you have signal.'; };
+async function drawObs() {
+  const L2 = rows.obs.filter(o => (obf_ === 'all' || (obf_ === 'done') === (o.status === 'done')) && (!$('#obc').value || (o.cats || []).includes($('#obc').value)))
+    .sort((a, b) => String(b.created_at || b.obs_date).localeCompare(String(a.created_at || a.obs_date)));
+  $('#obl').innerHTML = L2.length ? L2.map(o => { const s = SEV[o.sev] || SEV.med; return `<div class="ob ${o.status === 'done' ? 'done' : ''}"><div class="top"><div><b>${esc(o.obs_date)}</b> · ${o.tree ? `<button class="tlink" data-t="${esc(o.tree)}">${esc(o.tree)}</button>` : `<button class="tlink" data-r="${esc(o.row_id)}">Row ${esc(o.row_id)}</button>`} ${o._pending ? '<span class="pend">waiting to send</span>' : ''}</div><span class="sev" style="background:${o.status === 'done' ? 'var(--ok)' : s[1]}">${o.status === 'done' ? 'Resolved' : s[0]}</span></div>
+  <div style="font-weight:600;margin-top:4px">${esc((o.cats || []).join(', ') || 'Problem')}</div><div>${esc(o.note || '')}</div>${o.by_email ? `<div class="small muted">Logged by ${esc(o.by_email)}</div>` : ''}
+  ${(o.photos || []).length ? `<div class="phs" data-ph="${esc(o.id)}"></div>` : ''}
+  ${o.status === 'done' && o.fix ? `<div class="small" style="margin-top:6px"><b>Fix:</b> ${esc(o.fix)}</div>` : ''}
+  <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${o.status === 'done' ? `<button class="btn alt" data-re="${esc(o.id)}">Reopen</button>` : `<input placeholder="What was done (optional)" data-fx="${esc(o.id)}" style="flex:1;min-width:150px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><button class="btn" data-ok="${esc(o.id)}">Mark resolved</button>`}</div></div>`; }).join('') : '<p class="muted">Nothing here yet.</p>';
+  for (const o of L2) { if (!(o.photos || []).length) continue; const box = $(`[data-ph="${CSS.escape(o.id)}"]`); if (!box) continue; const urls = await photoUrls(o.photos); box.innerHTML = urls.filter(Boolean).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Photo of the problem" loading="lazy"></a>`).join(''); }
+}
+$('#obl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.t) { const t = byId.get(b.dataset.t); if (t) { show('map'); pick(t, true); } return; }
+  if (b.dataset.r) { const t = T.find(x => x.o + '-R' + pad(x.r) === b.dataset.r); if (t) { show('map'); pick(t, true); } return; }
+  if (b.dataset.ok) { const fx = ($(`[data-fx="${CSS.escape(b.dataset.ok)}"]`)?.value || '').trim(); queue('obs', 'update', { id: b.dataset.ok, status: 'done', fix: fx, done_at: new Date().toISOString() }); }
+  if (b.dataset.re) queue('obs', 'update', { id: b.dataset.re, status: 'open' }); });
+$('#obf').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; obf_ = b.dataset.f; $$('#obf button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawObs(); });
+$('#obc').onchange = drawObs;
+
+/* ---------- leaf ---------- */
+let lo_ = 'P1', lp_ = 'B';
+const num = v => typeof v === 'number' ? v : (typeof v === 'string' && v.trim().startsWith('<') ? 0 : null);
+const stdN = s => typeof s === 'number' ? s : (typeof s === 'string' ? parseFloat(s.replace(/[^\d.]/g, '')) : NaN);
+function status(p, v) { const s = stdN(p.std); if (typeof v !== 'number' || !isFinite(s) || !s) return null;
+  if (p.s === 'Na' || String(p.std).includes('≤')) return v <= s ? ['Within limit', 'var(--ok)'] : ['Above limit', 'var(--low)'];
+  if (p.s === 'Growth') return v * 100 >= s ? ['On target', 'var(--ok)'] : ['Below target', 'var(--low)'];
+  if (p.s === 'Brix') return v >= 12 ? (v <= 16 ? ['On target', 'var(--ok)'] : ['High', 'var(--hi)']) : ['Below 12', 'var(--low)'];
+  const r = v / s; return r < .5 ? ['Critical low', 'var(--low)'] : r < .9 ? ['Low', '#d9822b'] : r <= 1.1 ? ['On standard', 'var(--ok)'] : ['High', 'var(--hi)']; }
+function drawLeaf() { const Lf = D.leaf[lo_]; const P = Lf.params.filter(p => p.s !== 'NH4' && p.v.some(v => num(v) !== null));
+  $('#lp').innerHTML = P.map(p => `<button data-s="${esc(p.s)}" aria-pressed="${p.s === lp_}">${esc(p.s)}</button>`).join('');
+  $('#ls').textContent = `${lo_}: ${Lf.dates.length} samples, ${Lf.dates[0]} to ${Lf.dates.at(-1)}`;
+  const last = Lf.dates.length - 1; $('#ld').textContent = Lf.dates[last];
+  $('#lt2 tbody').innerHTML = Lf.params.map(p => { const v = p.v[last]; const st = typeof v === 'number' ? status(p, v) : (typeof v === 'string' && v.trim().startsWith('<') ? ['Below detection', '#8a7a6c'] : null); return `<tr><td>${esc(p.n)} (${esc(p.s)})</td><td>${esc(typeof v === 'number' ? +v.toFixed(3) : v)}</td><td>${esc(p.std)}</td><td>${st ? `<span class="pill" style="background:${st[1]}">${st[0]}</span>` : ''}</td></tr>`; }).join('');
+  const p = Lf.params.find(x => x.s === lp_) || P[0]; const svg = $('#lc'), w = svg.clientWidth || 360, h = 280, m = { l: 46, r: 10, t: 14, b: 28 };
+  const vals = p.v.map(num), s = stdN(p.std); const sv = p.s === 'Growth' ? s / 100 : s; const mx = Math.max(...vals.filter(v => v !== null), isFinite(sv) ? sv : 0) * 1.1 || 1;
+  const X = i => m.l + i * (w - m.l - m.r) / (vals.length - 1), Y = v => h - m.b - (v / mx) * (h - m.t - m.b);
+  let g = ''; for (let k = 0; k <= 4; k++) { const v = mx * k / 4; g += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--mute)">${+v.toPrecision(3)}</text>`; }
+  let lx = -99; Lf.dates.forEach((d, i) => { const yr = d.slice(0, 4); if ((i === 0 || yr !== Lf.dates[i - 1].slice(0, 4)) && X(i) - lx > 36) { lx = X(i); g += `<text x="${X(i)}" y="${h - 8}" font-size="11" text-anchor="middle" fill="var(--mute)">${yr}</text>`; } });
+  if (isFinite(sv)) g += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(sv)}" y2="${Y(sv)}" stroke="var(--amber)" stroke-width="2" stroke-dasharray="6 5"/><text x="${w - m.r}" y="${Y(sv) - 5}" text-anchor="end" font-size="11" fill="var(--mute)">standard ${esc(p.std)}</text>`;
+  const pts = vals.map((v, i) => v === null ? null : [X(i), Y(v)]).filter(Boolean);
+  g += `<polyline fill="none" stroke="var(--leaf)" stroke-width="2.5" points="${pts.map(q => q.join(',')).join(' ')}"/>` + pts.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="var(--leaf)"/>`).join('');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.innerHTML = g; $('#lt').textContent = `${p.n}, ${lo_}`; }
+$('#lp').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { lp_ = b.dataset.s; drawLeaf(); } });
+$('#lo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; lo_ = b.dataset.o; $$('#lo button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawLeaf(); });
+
+/* ---------- soil ---------- */
+{ const S = D.soil.samples; $('#st').innerHTML = `<thead><tr><th>Measure</th>${S.map(x => `<th>${esc(x.ref)}<br><span class="muted small">${esc(x.date)}</span></th>`).join('')}</tr></thead><tbody>` + D.soil.params.map((p, i) => `<tr><td>${esc(p)} <span class="muted small">${esc(D.soil.units[i])}</span></td>${S.map(x => `<td>${x.v[i] == null ? '–' : esc(x.v[i])}</td>`).join('')}</tr>`).join('') + '</tbody>';
+  $('#srec').textContent = 'Recommended with the Jul 2022 results: ' + S.filter(x => x.rec).map(x => x.ref + ': ' + x.rec).join('; ') + '.';
+  const Ti = D.soil.tissue; $('#tt').innerHTML = `<thead><tr><th>Sample</th>${Ti.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` + Ti.rows.map(r => `<tr><td>${esc(r[0])}</td>${r[2].map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') + '</tbody>'; }
+
+/* ---------- feeding ---------- */
+const HIST = (() => { const m = new Map(); ORCH.forEach(o => D.leaf[o].recs.forEach(r => r.a.forEach(([d, rate]) => { const k = d + o + r.sec; if (!m.has(k)) m.set(k, { app_date: d, area: o, type: r.sec, products: [], src: 'sheet' }); m.get(k).products.push({ p: r.p, rate, unit: 'kg or L/ha' }); })));
+  const out = [], k2 = new Map(); [...m.values()].forEach(a => { const sig = a.app_date + a.type + JSON.stringify(a.products); if (k2.has(sig)) k2.get(sig).area = 'both'; else { k2.set(sig, a); out.push(a); } }); return out; })();
+const allApps = () => [...rows.apps, ...HIST].sort((a, b) => String(b.app_date).localeCompare(String(a.app_date)));
+const appliesTo = (a, t) => a.area === 'both' || a.area === t.o || (a.area === 'blocks' && (a.blocks || []).includes(t.b));
+let fo_ = 'all';
+function drawFeed() { const L2 = allApps().filter(a => fo_ === 'all' || a.area === 'both' || a.area === fo_ || (a.area === 'blocks' && (a.blocks || []).some(b => (fo_ === 'P1') === (b <= 3))));
+  $('#fl').innerHTML = L2.map(a => `<div class="ev"><span class="d">${esc(a.app_date)}</span><span class="tag ${esc(a.type)}">${a.type === 'F' ? 'Foliar' : a.type === 'L' ? 'Fertigation' : 'Granular'}</span><span class="tag">${a.area === 'both' ? 'P1 + P2' : a.area === 'blocks' ? 'Blocks ' + esc((a.blocks || []).join(', ')) : esc(a.area)}</span>${a.src === 'sheet' ? '<span class="tag">programme sheet</span>' : ''}${a._pending ? ' <span class="pend">waiting to send</span>' : ''}
+  <div class="prods">${(a.products || []).map(p => `<span><b>${esc(p.p)}</b> ${esc(p.rate)} ${esc(p.unit || '')}</span>`).join('')}</div>${a.water || a.applied_by || a.note ? `<div class="small muted" style="margin-top:4px">${a.water ? esc(a.water) + ' L water/ha. ' : ''}${a.applied_by ? 'By ' + esc(a.applied_by) + '. ' : ''}${esc(a.note || '')}</div>` : ''}${a.id ? `<button class="btn alt" data-del="${esc(a.id)}" style="margin-top:6px;min-height:36px;padding:4px 10px">Delete</button>` : ''}</div>`).join('');
+  const lp = new Map(); allApps().forEach(a => (a.products || []).forEach(p => { const k = String(p.p).trim(); const v = lp.get(k) || { last: a.app_date, n: 0 }; v.n++; if (a.app_date > v.last) v.last = a.app_date; lp.set(k, v); }));
+  $('#lastp tbody').innerHTML = [...lp].sort((a, b) => b[1].last.localeCompare(a[1].last)).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.last)}</td><td>${v.n}</td></tr>`).join('');
+  $('#plist')?.remove(); document.body.insertAdjacentHTML('beforeend', `<datalist id="plist">${[...lp.keys()].sort().map(o => `<option value="${esc(o)}">`).join('')}</datalist>`); }
+$('#fl').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirmOnce(b, 'Tap again to delete')) return; queue('apps', 'delete', { id: b.dataset.del }); });
+$('#fo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fo_ = b.dataset.o; $$('#fo button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawFeed(); });
+function prodRow() { const d = document.createElement('div'); d.className = 'row'; d.innerHTML = `<label>Product<input name="p" list="plist" required></label><label>Rate<input name="rate" inputmode="decimal" required></label><label>Unit<select name="unit"><option>kg/ha</option><option>L/ha</option><option>kg/100 L</option><option>mL/100 L</option><option>g/tree</option></select></label><button type="button" class="x" aria-label="Remove product">×</button>`; d.querySelector('.x').onclick = () => { if ($$('#pr .row').length > 1) d.remove(); }; $('#pr').append(d); }
+prodRow(); $('#addp').onclick = prodRow;
+$('#af').where.onchange = e => $('#bl').hidden = e.target.value !== 'blocks';
+$('#af').date.value = today(); $('#rf').date.value = today();
+$('#af').onsubmit = e => { e.preventDefault(); const f = e.target; const products = $$('#pr .row').map(r => ({ p: r.querySelector('[name=p]').value.trim(), rate: r.querySelector('[name=rate]').value.trim(), unit: r.querySelector('[name=unit]').value })).filter(p => p.p);
+  queue('apps', 'insert', { id: uuid(), app_date: f.date.value, type: f.type.value, area: f.where.value, blocks: f.where.value === 'blocks' ? f.blocks.value.split(/\D+/).map(Number).filter(n => n >= 1 && n <= 6) : [], products, water: f.water.value.trim(), applied_by: f.by.value.trim(), note: f.note.value.trim() });
+  $('#am').textContent = 'Saved.'; f.reset(); f.date.value = today(); $('#pr').innerHTML = ''; prodRow(); $('#bl').hidden = true; };
+
+/* ---------- rain ---------- */
+function drawRain() { const now = new Date(), y0 = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1, ss = `${y0}-07-01`, ms = today().slice(0, 7);
+  const R = [...rows.rain].sort((a, b) => String(b.rain_date).localeCompare(String(a.rain_date)));
+  $('#rs').textContent = R.filter(r => r.rain_date >= ss).reduce((s, r) => s + (+r.mm || 0), 0).toFixed(0); $('#rm').textContent = R.filter(r => String(r.rain_date).startsWith(ms)).reduce((s, r) => s + (+r.mm || 0), 0).toFixed(0);
+  const mo = new Map(); R.forEach(r => { const k = String(r.rain_date).slice(0, 7); mo.set(k, (mo.get(k) || 0) + (+r.mm || 0)); }); const ks = [...mo.keys()].sort().slice(-18); const mx = Math.max(1, ...ks.map(k => mo.get(k)));
+  $('#rb').innerHTML = ks.length ? ks.map(k => `<div class="bar"><div>${k}</div><div><span style="width:${mo.get(k) / mx * 100}%"></span></div><div>${mo.get(k).toFixed(0)} mm</div></div>`).join('') : '<p class="muted">No rain logged yet.</p>';
+  $('#rl tbody').innerHTML = R.slice(0, 60).map(r => `<tr><td>${esc(r.rain_date)}</td><td>${esc(r.mm)}</td><td>${esc(r.note || '')}</td><td><button class="x" data-rd="${esc(r.rain_date)}" aria-label="Delete">×</button></td></tr>`).join(''); }
+$('#rl').addEventListener('click', e => { const b = e.target.closest('[data-rd]'); if (b && confirmOnce(b, '?')) queue('rain', 'delete', { rain_date: b.dataset.rd }); });
+$('#rf').onsubmit = e => { e.preventDefault(); const f = e.target, mm = parseFloat(f.mm.value); if (!isFinite(mm)) { $('#rmsg').textContent = 'Enter the millimetres as a number.'; return; }
+  queue('rain', 'insert', { rain_date: f.date.value, mm, note: f.note.value.trim() }); $('#rmsg').textContent = 'Saved.'; f.mm.value = ''; f.note.value = ''; };
+
+/* ---------- documents ---------- */
+async function drawDocs() { const Ld = [...rows.docs].sort((a, b) => String(b.doc_date || '').localeCompare(String(a.doc_date || '')));
+  $('#dl').innerHTML = Ld.length ? Ld.map(d => `<div class="doc"><div style="flex:1"><div><a href="#" data-doc="${esc(d.path || '')}">${esc(d.name)}</a> ${d._pending ? '<span class="pend">waiting to send</span>' : ''}</div><div class="small muted">${esc(d.kind || '')} · ${esc(d.orch === 'both' ? 'P1 + P2' : d.orch || '')} ${d.doc_date ? '· ' + esc(d.doc_date) : ''} ${d.note ? '· ' + esc(d.note) : ''}</div></div></div>`).join('') : '<p class="muted">No documents yet. Add soil and leaf reports, drawings and advice here.</p>'; }
+$('#dl').addEventListener('click', async e => { const a = e.target.closest('[data-doc]'); if (!a) return; e.preventDefault(); const p = a.dataset.doc; if (!p) return; const [u] = await photoUrls([p], 'docs'); if (u) window.open(u, '_blank'); });
+$('#df').onsubmit = async e => { e.preventDefault(); const f = e.target, file = f.file.files[0]; if (!file) return;
+  if (!navigator.onLine) { $('#dmsg').textContent = 'Documents need signal to upload.'; return; }
+  $('#dmsg').textContent = 'Uploading…'; const path = `${uuid()}/${file.name.replace(/[^\w.\-]+/g, '_')}`;
+  const { error } = await sb.storage.from('docs').upload(path, file, { contentType: file.type || 'application/octet-stream' });
+  if (error) { $('#dmsg').textContent = 'Upload failed: ' + error.message; return; }
+  queue('docs', 'insert', { id: uuid(), name: file.name, kind: f.kind.value, orch: f.orch.value, doc_date: f.date.value || today(), note: f.note.value.trim(), path });
+  $('#dmsg').textContent = 'Uploaded.'; f.reset(); };
+
+/* ---------- blocks ---------- */
+$('#bt tbody').innerHTML = [1, 2, 3, 4, 5, 6].map(b => { const L2 = T.filter(t => t.b === b); const c = k => L2.filter(t => CV[t.cv].k === k).length; return `<tr><td><b style="color:${BC[b]}">Block ${b}</b></td><td>${b <= 3 ? 'P1' : 'P2'}</td><td>${BLK[b][0]} ha</td><td>${BLK[b][1] ? BLK[b][1] + ' m³/h' : 'not given'}</td><td>${L2.length}</td><td>${c('U')}</td><td>${c('B')}</td><td>${c('S')}</td></tr>`; }).join('');
+
+/* ---------- redraw ---------- */
+function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); }
+function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); panel(); }
+drawFeed(); drawRain(); drawDocs();
+
+/* ---------- routing ---------- */
+function route() { const h = location.hash.slice(1); const m = h.match(/^t-(P[12]-R\d\d-T\d\d)$/i);
+  if (m) { const t = byId.get(m[1].toUpperCase()); if (t) { show('map'); pick(t, true); return; } }
+  if ($$('.view').some(v => v.id === h)) show(h); }
+addEventListener('hashchange', route);
+
+/* ---------- service worker ---------- */
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => { });
+  let reloaded = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || outbox.length) return; reloaded = true; location.reload(); }); }
+
+syncLabel(); startAuth();
+})();
