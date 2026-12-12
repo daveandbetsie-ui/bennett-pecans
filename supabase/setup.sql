@@ -30,11 +30,13 @@ do $$ declare t text; begin
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
     execute format('revoke all on public.%I from anon', t);
     begin execute format('alter publication supabase_realtime add table public.%I', t);
-    exception when duplicate_object then null; end;
+    exception when others then null; end;
   end loop; end $$;
 
-insert into storage.buckets (id, name, public) values ('photos','photos',false), ('docs','docs',false)
-  on conflict (id) do nothing;
-drop policy if exists "signed in files" on storage.objects;
-create policy "signed in files" on storage.objects for all to authenticated
-  using (bucket_id in ('photos','docs')) with check (bucket_id in ('photos','docs'));
+do $$ begin
+  insert into storage.buckets (id, name, public) values ('photos','photos',false), ('docs','docs',false)
+    on conflict (id) do nothing;
+  drop policy if exists "signed in files" on storage.objects;
+  create policy "signed in files" on storage.objects for all to authenticated
+    using (bucket_id in ('photos','docs')) with check (bucket_id in ('photos','docs'));
+exception when others then raise notice 'storage step skipped: %', sqlerrm; end $$;
