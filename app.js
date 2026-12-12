@@ -152,6 +152,7 @@ function initMap() {
   for (const [k, p] of Object.entries(D.pts)) { const nm = k.startsWith('valve') ? 'Block ' + k.slice(5) + ' valve' : k; L.marker(p, { icon: L.divIcon({ className: '', html: `<span class="vlabel">${esc(nm)}</span>`, iconSize: null }), interactive: false }).addTo(irr); }
   treeLayer = L.layerGroup().addTo(map);
   T.forEach(t => { const m = L.circleMarker([t.lat, t.lon], { radius: 5, renderer: rend, weight: t.add ? 2 : 1, color: t.add ? '#000' : '#0006', fillOpacity: .95 }); m.on('click', () => pick(t, false)); m.addTo(treeLayer); markers.set(t.id, m); });
+  (D.probes || []).forEach(p => { const m = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="probe">◆<span>B${p.block}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 800 }); m.on('click', () => probePanel(p)); m.addTo(map); });
   issueLayer = L.layerGroup().addTo(map);
   selRing = L.circleMarker([0, 0], { radius: 11, color: '#ffd400', weight: 3, fill: false, interactive: false });
   map.fitBounds(L.latLngBounds(T.map(t => [t.lat, t.lon])), { padding: [20, 20] });
@@ -214,6 +215,16 @@ function bindFind() { const go = () => { const id = parseId($('#q').value); cons
 bindFind();
 function openLog(t) { show('obs'); const f = $('#of'); f.tree.value = t.id; f.row.value = '';
   $('#otree').hidden = false; $('#otree').innerHTML = `<div class="tid" style="font-size:24px">${t.id}</div><div class="muted small">${CV[t.cv].n} · ${t.o} · row ${t.r}, tree ${t.t} · block ${t.b}</div>`; window.scrollTo(0, 0); }
+
+/* ---------- probes ---------- */
+function probePanel(p) { sel = null; selRing.setLatLng([p.lat, p.lon]).addTo(map);
+  $('#tp').innerHTML = `<div class="tid">Probe · Block ${p.block}</div><div class="muted small">Pulse / IrriCheck probe ${esc(p.serial)}</div>
+  <dl class="kv"><dt>Block</dt><dd>${p.block} (${p.block <= 3 ? 'P1' : 'P2'})</dd><dt>Nearest tree</dt><dd>${esc(p.near)}</dd>${p.block === 2 ? '<dt>Also records</dt><dd>Rainfall</dd>' : ''}</dl>
+  <div class="panel uc small">🚧 Live readings coming once IrriCheck gives us data access.</div>
+  <div class="find"><input id="q" placeholder="Find a tree, e.g. P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn alt" id="go">Find</button></div>`; bindFind(); }
+$('#pl').innerHTML = (D.probes || []).map(p => `<div class="ev"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><span class="d">Block ${p.block}</span> <span class="tag">${p.block <= 3 ? 'P1' : 'P2'}</span>${p.block === 2 ? ' <span class="tag">rain gauge</span>' : ''}<div class="small muted">Probe ${esc(p.serial)} · nearest tree ${esc(p.near)}</div></div><button class="btn alt" data-pb="${p.block}">Show on map</button></div>
+<div class="small muted" style="margin-top:6px">Soil moisture: – · Water level: – ${p.block === 2 ? '· Rain: –' : ''}</div></div>`).join('');
+$('#pl').addEventListener('click', e => { const b = e.target.closest('[data-pb]'); if (!b) return; const p = D.probes.find(x => x.block === +b.dataset.pb); show('map'); centerOn([p.lat, p.lon], 18); probePanel(p); });
 
 /* ---------- field log ---------- */
 const CATS = ['Disease / fungus', 'Scab', 'Root problem', 'Weeds', 'Irrigation leak or blockage', 'Ants', 'Rats / rodents', 'Insects', 'Nut damage', 'Broken branch', 'Other'];

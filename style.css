@@ -92,3 +92,6 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:var(--amber)}
 .leaflet-container{font:inherit}
 .me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855}
 .vlabel{background:#fff;color:#222;border-radius:6px;padding:1px 6px;font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 1px 3px #0005}
+.probe{width:30px;height:30px;border-radius:8px;background:#0d47a1;color:#fff;border:2px solid #fff;box-shadow:0 1px 5px #0008;display:grid;place-items:center;font-size:11px;line-height:1;font-weight:800}.probe span{font-size:10px;margin-top:-4px}
+.uc{background:#fff4d6;color:#5a4300;border-color:#f2d28a}
+@media (prefers-color-scheme:dark){.uc{background:#3a2f12;color:#f6e2a8;border-color:#6b5520}}
