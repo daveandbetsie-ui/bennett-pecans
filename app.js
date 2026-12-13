@@ -355,10 +355,10 @@ async function pinHash(pin, salt) { const k = await crypto.subtle.importKey('raw
 async function checkVault() { if (!user) return; let ok = store.get('vm_' + user.email.toLowerCase(), false);
   if (navigator.onLine) { try { const { data, error } = await sb.rpc('is_private_member'); if (!error) { ok = data === true; store.set('vm_' + user.email.toLowerCase(), ok); } } catch (e) { } }
   V.member = ok; $('#vtab').hidden = !ok; if (!ok && $('#vault').classList.contains('on')) show('map'); }
-function vLock(msg) { V.until = 0; V.docs = []; clearTimeout(V.timer); $('#vdl').innerHTML = ''; $('#vbody').hidden = true; if ($('#vault').classList.contains('on')) vaultShow(); if (msg) $('#vmsg').textContent = msg; }
+function vLock(msg) { V.until = 0; V.docs = []; clearTimeout(V.timer); $('#vdl').innerHTML = ''; $('#vfinb').innerHTML = ''; $('#vbody').hidden = true; if ($('#vault').classList.contains('on')) vaultShow(); if (msg) $('#vmsg').textContent = msg; }
 function vOpen() { V.until = Date.now() + 5 * 60e3; clearTimeout(V.timer); V.timer = setTimeout(() => vLock('Locked after 5 minutes.'), 5 * 60e3);
   $('#vlock').hidden = true; $('#vbody').hidden = false; $('#vmsg').textContent = ''; const c = store.get(vKey(), {});
-  $('#vbioset').hidden = !!c.cred || !window.PublicKeyCredential; loadPdocs(); }
+  $('#vbioset').hidden = !!c.cred || !window.PublicKeyCredential; loadPdocs(); loadFin(); }
 async function vaultShow() { if (!V.member) { show('map'); return; }
   if (Date.now() < V.until) { vOpen(); return; }
   const c = store.get(vKey(), {}); $('#vlock').hidden = false; $('#vbody').hidden = true;
@@ -386,6 +386,17 @@ $('#vbioadd').onclick = async () => { const c = store.get(vKey(), {});
   catch (e) { $('#vdmsg').textContent = 'This phone did not allow fingerprint / face unlock. The PIN still works.'; } };
 $('#vlockbtn').onclick = () => vLock('Locked.');
 document.addEventListener('visibilitychange', () => { if (document.hidden && V.until) { V.tried = false; vLock(); } });
+const Rf = n => (n < 0 ? '−R ' : 'R ') + Math.abs(Math.round(n)).toLocaleString('en-ZA');
+async function loadFin() { const el = $('#vfinb'); if (!navigator.onLine) { el.innerHTML = '<p class="small muted">Needs signal.</p>'; return; }
+  const { data, error } = await sb.from('pfin').select('data').eq('id', 'summary').maybeSingle();
+  if (error || !data) { el.innerHTML = '<p class="small muted">Not set up yet: run private_financials.sql in Supabase.</p>'; return; }
+  const d = data.data, c10 = (d.coc || []).find(x => x.rate === '10%') || {};
+  el.innerHTML = `<div class="pgrid"><div><span>Put in to ${esc(d.asof)}</span><b>${Rf(d.invested)}</b></div><div><span>Paid back</span><b>R 0</b></div><div><span>Worth at 10% by Feb 2026</span><b>${Rf(c10.feb26 || 0)}</b></div><div><span>Company book value</span><b>${Rf(d.book)}</b></div></div>
+  <p class="small">Over ${d.years.length} years the orchard sold ${Rf(d.years.reduce((a, y) => a + y.nut, 0))} of nuts against ${Rf(d.years.reduce((a, y) => a + y.cost, 0))} of costs.</p>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Year</th><th>Nut sales</th><th>Costs</th><th>Farm result</th><th>Per ha</th><th>Put in</th></tr></thead><tbody>${d.years.map(y => `<tr><td>${esc(y.y)}</td><td>${Rf(y.nut)}</td><td>${Rf(y.cost)}</td><td>${Rf(y.res)}</td><td>${Rf(y.res / d.ha)}</td><td>${Rf(y.inn)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="small muted">Plus ${Rf(d.start_in)} put in before FYE2017.</p>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Interest a year</th><th>Worth by Feb 2025</th><th>Worth by Feb 2026</th><th>Still to recover</th></tr></thead><tbody>${(d.coc || []).map(x => `<tr><td>${esc(x.rate === '0%' ? '0% (cash only)' : x.rate)}</td><td>${Rf(x.feb25)}</td><td>${Rf(x.feb26)}</td><td>${Rf(x.gap)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="small muted">${esc(d.notes || '')}</p>`; }
 async function loadPdocs() { if (!navigator.onLine) { $('#vdl').innerHTML = '<p class="muted">Private documents need signal to open.</p>'; return; }
   const { data, error } = await sb.from('pdocs').select('*').order('doc_date', { ascending: false });
   if (error) { $('#vdl').innerHTML = '<p class="muted">Could not load private documents. If the private setup has not been run in Supabase yet, run supabase/private.sql.</p>'; return; }
