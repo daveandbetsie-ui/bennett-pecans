@@ -40,6 +40,7 @@
     <button data-v="files">Documents</button>
     <button data-v="probes">Probes</button>
     <button data-v="blocks">Irrigation</button>
+    <button data-v="vault" id="vtab" hidden>🔒 Private</button>
   </nav>
 </header>
 <div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="out">Sign out</button></div>
@@ -149,6 +150,37 @@
   <p class="muted small">Irritech design CO094, 12 Oct 2020. Mainline 160 mm class 6; manifolds 125–75 mm PVC with HDPE ends; laterals 32–15 mm class 3. Tree counts come from the drawing.</p>
   <div class="scroll"><table class="tbl" id="bt"><thead><tr><th>Block</th><th>Orchard</th><th>Area</th><th>Flow</th><th>Trees</th><th>Ukulinga</th><th>Barton</th><th>Suttex</th></tr></thead><tbody></tbody></table></div>
   <p class="small muted">Block 6 shows 0.0 m³/h on the drawing: the flow was never filled in.</p>
+</div></section>
+<section class="view" id="vault"><div class="wrap">
+  <h2>🔒 Private</h2>
+  <div id="vlock" class="panel">
+    <div id="vsetup" hidden>
+      <p><b>Set up your lock for this phone.</b> Only Dave and Betsie can open this section, and their phones need this lock as well.</p>
+      <form class="f" id="vsf"><label>Choose a PIN (4 to 8 numbers)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="new-password" required></label>
+      <label>PIN again<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="new-password" required></label>
+      <button class="btn">Save PIN</button></form>
+    </div>
+    <div id="vunlock" hidden>
+      <p><b>Locked.</b> Unlock with your fingerprint or face, or your PIN.</p>
+      <button class="btn" id="vbio" hidden>Unlock with fingerprint / face</button>
+      <form class="f" id="vpf" style="margin-top:10px"><label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label><button class="btn alt">Unlock with PIN</button></form>
+      <p class="small"><button class="tlink" id="vforgot" type="button">Forgot PIN?</button></p>
+      <form class="f" id="vrf" hidden><label>Your app password<input name="pw" type="password" autocomplete="current-password" required></label><button class="btn alt">Reset the lock on this phone</button></form>
+    </div>
+    <p class="small" id="vmsg" role="status"></p>
+  </div>
+  <div id="vbody" hidden>
+    <div class="hrow" style="gap:8px;margin-bottom:8px"><span class="small muted" style="flex:1">Locks again after 5 minutes, or when you leave the app.</span><button class="btn alt" id="vlockbtn">Lock now</button></div>
+    <div class="panel" id="vbioset" hidden><p class="small">Use your fingerprint or face to unlock this section on this phone?</p><button class="btn" id="vbioadd">Turn on fingerprint / face unlock</button></div>
+    <div class="panel"><b>Farm financial analysis</b><p class="small muted">Costs per hectare FYE2017–2025 and whether the money put in has been recovered. Opens in Claude; it is private to Dave's Claude account until he shares it.</p><a class="btn" href="https://claude.ai/artifact/2FawCnmkaDmSMDvgxkh5rn" target="_blank" rel="noopener">Open the analysis</a></div>
+    <h3>Private documents</h3>
+    <div class="panel"><form class="f" id="vdf">
+      <label>File<input type="file" name="file" required></label>
+      <div class="cols"><label>Kind<select name="kind"><option>Financial statements</option><option>Bank statement</option><option>Tax / SARS</option><option>Investment</option><option>Legal / company</option><option>Insurance</option><option>Other</option></select></label>
+      <label>Date<input type="date" name="date"></label></div>
+      <label>Note<input name="note"></label><button class="btn">Upload</button><p class="small" id="vdmsg" role="status"></p></form></div>
+    <div id="vdl"></div>
+  </div>
 </div></section>
 </div>
 

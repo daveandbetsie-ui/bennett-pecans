@@ -125,7 +125,7 @@ function onSession(s) {
   user = s ? s.user : null;
   $('#login').hidden = !!user || (!navigator.onLine && store.get('wasIn', false));
   $('#app').hidden = !user && !(!navigator.onLine && store.get('wasIn', false));
-  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; if (!started) { started = true; initMap(); loadAll(); realtime(); flush(); route(); } }
+  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; checkVault(); if (!started) { started = true; initMap(); loadAll(); realtime(); flush(); route(); } }
   else if (!$('#app').hidden && !started) { started = true; initMap(); redrawAll(); route(); }
 }
 $('#lf').onsubmit = async e => { e.preventDefault(); const f = e.target; $('#lmsg').textContent = 'Signing in…';
@@ -136,7 +136,7 @@ $('#out').onclick = async () => { if (outbox.length && !confirmOnce($('#out'), '
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') drawLeaf(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') drawLeaf(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
@@ -341,6 +341,69 @@ $('#df').onsubmit = async e => { e.preventDefault(); const f = e.target, file = 
 
 /* ---------- blocks ---------- */
 $('#bt tbody').innerHTML = [1, 2, 3, 4, 5, 6].map(b => { const L2 = T.filter(t => t.b === b); const c = k => L2.filter(t => CV[t.cv].k === k).length; return `<tr><td><b style="color:${BC[b]}">Block ${b}</b></td><td>${b <= 3 ? 'P1' : 'P2'}</td><td>${BLK[b][0]} ha</td><td>${BLK[b][1] ? BLK[b][1] + ' m³/h' : 'not given'}</td><td>${L2.length}</td><td>${c('U')}</td><td>${c('B')}</td><td>${c('S')}</td></tr>`; }).join('');
+
+/* ---------- private section (Dave and Betsie only) ---------- */
+// Real protection is in Supabase: only listed emails can read the pdocs table or the private bucket.
+// The PIN / fingerprint lock below stops anyone who picks up an unlocked phone.
+const V = { member: false, until: 0, docs: [], timer: null };
+const vKey = () => 'vault_' + (user ? user.email.toLowerCase() : '');
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+async function pinHash(pin, salt) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(salt), iterations: 150000, hash: 'SHA-256' }, k, 256)); }
+async function checkVault() { if (!user) return; let ok = store.get('vm_' + user.email.toLowerCase(), false);
+  if (navigator.onLine) { try { const { data, error } = await sb.rpc('is_private_member'); if (!error) { ok = data === true; store.set('vm_' + user.email.toLowerCase(), ok); } } catch (e) { } }
+  V.member = ok; $('#vtab').hidden = !ok; if (!ok && $('#vault').classList.contains('on')) show('map'); }
+function vLock(msg) { V.until = 0; V.docs = []; clearTimeout(V.timer); $('#vdl').innerHTML = ''; $('#vbody').hidden = true; if ($('#vault').classList.contains('on')) vaultShow(); if (msg) $('#vmsg').textContent = msg; }
+function vOpen() { V.until = Date.now() + 5 * 60e3; clearTimeout(V.timer); V.timer = setTimeout(() => vLock('Locked after 5 minutes.'), 5 * 60e3);
+  $('#vlock').hidden = true; $('#vbody').hidden = false; $('#vmsg').textContent = ''; const c = store.get(vKey(), {});
+  $('#vbioset').hidden = !!c.cred || !window.PublicKeyCredential; loadPdocs(); }
+async function vaultShow() { if (!V.member) { show('map'); return; }
+  if (Date.now() < V.until) { vOpen(); return; }
+  const c = store.get(vKey(), {}); $('#vlock').hidden = false; $('#vbody').hidden = true;
+  $('#vsetup').hidden = !!c.hash; $('#vunlock').hidden = !c.hash; $('#vrf').hidden = true; $('#vbio').hidden = !c.cred;
+  if (c.cred && !V.tried) { V.tried = true; bioUnlock(); } }
+async function bioUnlock() { const c = store.get(vKey(), {}); if (!c.cred) return;
+  try { await navigator.credentials.get({ publicKey: { challenge: rnd(32), allowCredentials: [{ type: 'public-key', id: unb64(c.cred) }], userVerification: 'required', timeout: 60000 } }); c.bad = 0; store.set(vKey(), c); vOpen(); }
+  catch (e) { $('#vmsg').textContent = 'Fingerprint / face not accepted. Try again or use your PIN.'; } }
+$('#vbio').onclick = bioUnlock;
+$('#vsf').onsubmit = async e => { e.preventDefault(); const f = e.target; if (f.pin.value !== f.pin2.value) { $('#vmsg').textContent = 'The two PINs are different.'; return; }
+  const salt = b64(rnd(16)); store.set(vKey(), { salt, hash: await pinHash(f.pin.value, salt), bad: 0 }); f.reset(); vOpen(); };
+$('#vpf').onsubmit = async e => { e.preventDefault(); const f = e.target, c = store.get(vKey(), {});
+  if (await pinHash(f.pin.value, c.salt) === c.hash) { c.bad = 0; store.set(vKey(), c); f.reset(); vOpen(); return; }
+  c.bad = (c.bad || 0) + 1; store.set(vKey(), c); f.reset();
+  if (c.bad >= 5) { store.set(vKey(), {}); $('#vmsg').textContent = 'Five wrong PINs. Signing out for safety.'; setTimeout(async () => { await sb.auth.signOut(); store.set('wasIn', false); location.reload(); }, 1500); }
+  else $('#vmsg').textContent = `Wrong PIN. ${5 - c.bad} tries left.`; };
+$('#vforgot').onclick = () => { $('#vrf').hidden = false; $('#vmsg').textContent = 'Enter the password you use to sign in to this app.'; };
+$('#vrf').onsubmit = async e => { e.preventDefault(); const f = e.target; if (!navigator.onLine) { $('#vmsg').textContent = 'Resetting needs signal.'; return; }
+  const { error } = await sb.auth.signInWithPassword({ email: user.email, password: f.pw.value }); f.reset();
+  if (error) { $('#vmsg').textContent = 'Password not recognised.'; return; } store.set(vKey(), {}); V.tried = true; $('#vmsg').textContent = 'Lock removed. Choose a new PIN.'; vaultShow(); };
+$('#vbioadd').onclick = async () => { const c = store.get(vKey(), {});
+  try { const cr = await navigator.credentials.create({ publicKey: { challenge: rnd(32), rp: { name: 'Bennett pecans' }, user: { id: rnd(16), name: user.email, displayName: user.email },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+    c.cred = b64(cr.rawId); store.set(vKey(), c); $('#vbioset').hidden = true; $('#vdmsg').textContent = 'Fingerprint / face unlock is on for this phone.'; }
+  catch (e) { $('#vdmsg').textContent = 'This phone did not allow fingerprint / face unlock. The PIN still works.'; } };
+$('#vlockbtn').onclick = () => vLock('Locked.');
+document.addEventListener('visibilitychange', () => { if (document.hidden && V.until) { V.tried = false; vLock(); } });
+async function loadPdocs() { if (!navigator.onLine) { $('#vdl').innerHTML = '<p class="muted">Private documents need signal to open.</p>'; return; }
+  const { data, error } = await sb.from('pdocs').select('*').order('doc_date', { ascending: false });
+  if (error) { $('#vdl').innerHTML = '<p class="muted">Could not load private documents. If the private setup has not been run in Supabase yet, run supabase/private.sql.</p>'; return; }
+  V.docs = data || []; drawPdocs(); }
+function drawPdocs() { $('#vdl').innerHTML = V.docs.length ? V.docs.map(d => `<div class="doc"><div style="flex:1"><div><a href="#" data-pd="${esc(d.path || '')}">${esc(d.name)}</a></div><div class="small muted">${esc(d.kind || '')}${d.doc_date ? ' · ' + esc(d.doc_date) : ''}${d.note ? ' · ' + esc(d.note) : ''} · ${esc(d.by_email || '')}</div></div><button class="x" data-pdx="${esc(d.id)}" aria-label="Delete">×</button></div>`).join('') : '<p class="muted">No private documents yet.</p>'; }
+$('#vdl').addEventListener('click', async e => { if (Date.now() > V.until) return vLock();
+  const a = e.target.closest('[data-pd]'); if (a) { e.preventDefault(); const { data } = await sb.storage.from('private').createSignedUrl(a.dataset.pd, 300); if (data && data.signedUrl) window.open(data.signedUrl, '_blank'); return; }
+  const x = e.target.closest('[data-pdx]'); if (x && confirmOnce(x, '?')) { const d = V.docs.find(r => r.id === x.dataset.pdx); if (!d) return;
+    if (d.path) await sb.storage.from('private').remove([d.path]); await sb.from('pdocs').delete().eq('id', d.id); V.docs = V.docs.filter(r => r !== d); drawPdocs(); } });
+$('#vdf').onsubmit = async e => { e.preventDefault(); if (Date.now() > V.until) return vLock(); const f = e.target, file = f.file.files[0]; if (!file) return;
+  if (!navigator.onLine) { $('#vdmsg').textContent = 'Uploading needs signal.'; return; }
+  $('#vdmsg').textContent = 'Uploading…'; const path = `${uuid()}/${file.name.replace(/[^\w.\-]+/g, '_')}`;
+  const { error } = await sb.storage.from('private').upload(path, file, { contentType: file.type || 'application/octet-stream' });
+  if (error) { $('#vdmsg').textContent = 'Upload failed: ' + error.message; return; }
+  const row = { name: file.name, kind: f.kind.value, doc_date: f.date.value || today(), note: f.note.value.trim(), path };
+  const r2 = await sb.from('pdocs').insert(row).select().single();
+  if (r2.error) { $('#vdmsg').textContent = 'Saved the file but not its details: ' + r2.error.message; return; }
+  V.docs.unshift(r2.data); drawPdocs(); $('#vdmsg').textContent = 'Uploaded.'; f.reset(); };
 
 /* ---------- redraw ---------- */
 function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); }
