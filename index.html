@@ -172,6 +172,13 @@
   <div id="vbody" hidden>
     <div class="hrow" style="gap:8px;margin-bottom:8px"><span class="small muted" style="flex:1">Locks again after 5 minutes, or when you leave the app.</span><button class="btn alt" id="vlockbtn">Lock now</button></div>
     <div class="panel" id="vbioset" hidden><p class="small">Use your fingerprint or face to unlock this section on this phone?</p><button class="btn" id="vbioadd">Turn on fingerprint / face unlock</button></div>
+    <div class="panel" id="vloan"><b>Loan account</b><div id="vloanb"><p class="small muted">Loading…</p></div>
+      <details><summary class="small">Add a new balance</summary>
+        <form id="vlf" class="small"><label>Date <input type="date" name="d" required></label>
+          <label>Dave (R) <input type="number" name="dave" step="0.01" inputmode="decimal"></label>
+          <label>Betsie (R) <input type="number" name="bet" step="0.01" inputmode="decimal"></label>
+          <label>Where from <input name="src" placeholder="e.g. FYE2026 statements"></label>
+          <button>Save</button> <span id="vlmsg" class="muted"></span></form></details></div>
     <div class="panel" id="vfin"><b>Farm financials</b><div id="vfinb"><p class="small muted">Loading…</p></div></div>
     <div class="panel"><b>Full financial analysis</b><p class="small muted">Costs per hectare FYE2017–2025 and whether the money put in has been recovered. Opens in Claude; it is private to Dave's Claude account until he shares it.</p><a class="btn" href="https://claude.ai/artifact/2FawCnmkaDmSMDvgxkh5rn" target="_blank" rel="noopener">Open the analysis</a></div>
     <h3>Private documents</h3>

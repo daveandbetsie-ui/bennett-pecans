@@ -355,10 +355,10 @@ async function pinHash(pin, salt) { const k = await crypto.subtle.importKey('raw
 async function checkVault() { if (!user) return; let ok = store.get('vm_' + user.email.toLowerCase(), false);
   if (navigator.onLine) { try { const { data, error } = await sb.rpc('is_private_member'); if (!error) { ok = data === true; store.set('vm_' + user.email.toLowerCase(), ok); } } catch (e) { } }
   V.member = ok; $('#vtab').hidden = !ok; if (!ok && $('#vault').classList.contains('on')) show('map'); }
-function vLock(msg) { V.until = 0; V.docs = []; clearTimeout(V.timer); $('#vdl').innerHTML = ''; $('#vfinb').innerHTML = ''; $('#vbody').hidden = true; if ($('#vault').classList.contains('on')) vaultShow(); if (msg) $('#vmsg').textContent = msg; }
+function vLock(msg) { V.until = 0; V.docs = []; clearTimeout(V.timer); $('#vdl').innerHTML = ''; $('#vfinb').innerHTML = ''; $('#vloanb').innerHTML = ''; $('#vbody').hidden = true; if ($('#vault').classList.contains('on')) vaultShow(); if (msg) $('#vmsg').textContent = msg; }
 function vOpen() { V.until = Date.now() + 5 * 60e3; clearTimeout(V.timer); V.timer = setTimeout(() => vLock('Locked after 5 minutes.'), 5 * 60e3);
   $('#vlock').hidden = true; $('#vbody').hidden = false; $('#vmsg').textContent = ''; const c = store.get(vKey(), {});
-  $('#vbioset').hidden = !!c.cred || !window.PublicKeyCredential; loadPdocs(); loadFin(); }
+  $('#vbioset').hidden = !!c.cred || !window.PublicKeyCredential; loadPdocs(); loadFin(); loadLoan(); }
 async function vaultShow() { if (!V.member) { show('map'); return; }
   if (Date.now() < V.until) { vOpen(); return; }
   const c = store.get(vKey(), {}); $('#vlock').hidden = false; $('#vbody').hidden = true;
@@ -397,6 +397,27 @@ async function loadFin() { const el = $('#vfinb'); if (!navigator.onLine) { el.i
   <p class="small muted">Plus ${Rf(d.start_in)} put in before FYE2017.</p>
   <div class="scroll"><table class="tbl"><thead><tr><th>Interest a year</th><th>Worth by Feb 2025</th><th>Worth by Feb 2026</th><th>Still to recover</th></tr></thead><tbody>${(d.coc || []).map(x => `<tr><td>${esc(x.rate === '0%' ? '0% (cash only)' : x.rate)}</td><td>${Rf(x.feb25)}</td><td>${Rf(x.feb26)}</td><td>${Rf(x.gap)}</td></tr>`).join('')}</tbody></table></div>
   <p class="small muted">${esc(d.notes || '')}</p>`; }
+async function loadLoan() { const el = $('#vloanb'); if (!navigator.onLine) { el.innerHTML = '<p class="small muted">Needs signal.</p>'; return; }
+  const { data, error } = await sb.from('ploan').select('*').order('as_at', { ascending: false });
+  if (error) { el.innerHTML = '<p class="small muted">Not set up yet: run loan_account.sql in Supabase.</p>'; return; }
+  V.loan = data || []; drawLoan(); }
+function drawLoan() { const el = $('#vloanb'), L = V.loan || []; if (!L.length) { el.innerHTML = '<p class="small muted">No balances yet.</p>'; return; }
+  const tot = r => Number(r.total ?? ((+r.dave || 0) + (+r.betsie || 0))), a = L[0], b = L[1], ch = b ? tot(a) - tot(b) : null;
+  const fd = d => new Date(d + 'T00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
+  el.innerHTML = `<div class="pgrid"><div><span>Owed to you at ${esc(fd(a.as_at))}</span><b>${Rf(tot(a))}</b></div>
+    ${a.dave != null || a.betsie != null ? `<div><span>In Dave's name</span><b>${Rf(+a.dave || 0)}</b></div><div><span>In Betsie's name</span><b>${Rf(+a.betsie || 0)}</b></div>` : ''}
+    ${ch != null ? `<div><span>Change since ${esc(fd(b.as_at))}</span><b>${ch >= 0 ? '+' : ''}${Rf(ch)}</b></div>` : ''}</div>
+    <p class="small muted">Latest from: ${esc(a.source || '—')}${a.note ? ' · ' + esc(a.note) : ''}. Interest-free, no fixed repayment terms.</p>
+    <div class="scroll"><table class="tbl"><thead><tr><th>As at</th><th>Dave</th><th>Betsie</th><th>Total</th><th>Source</th><th></th></tr></thead><tbody>${L.map(r => `<tr><td>${esc(fd(r.as_at))}</td><td>${r.dave == null ? '—' : Rf(+r.dave)}</td><td>${r.betsie == null ? '—' : Rf(+r.betsie)}</td><td>${Rf(tot(r))}</td><td>${esc(r.source || '')}</td><td><button class="x" data-lx="${esc(r.id)}" aria-label="Delete">×</button></td></tr>`).join('')}</tbody></table></div>`; }
+$('#vloanb').addEventListener('click', async e => { if (Date.now() > V.until) return vLock();
+  const x = e.target.closest('[data-lx]'); if (x && confirmOnce(x, '?')) { await sb.from('ploan').delete().eq('id', x.dataset.lx); V.loan = V.loan.filter(r => r.id !== x.dataset.lx); drawLoan(); } });
+$('#vlf').onsubmit = async e => { e.preventDefault(); if (Date.now() > V.until) return vLock(); const f = e.target;
+  if (!navigator.onLine) { $('#vlmsg').textContent = 'Saving needs signal.'; return; }
+  const n = v => v === '' ? null : Number(v), row = { as_at: f.d.value, dave: n(f.dave.value), betsie: n(f.bet.value), source: f.src.value.trim() || 'Entered in the app' };
+  if (row.dave == null && row.betsie == null) { $('#vlmsg').textContent = 'Enter at least one amount.'; return; }
+  const { data, error } = await sb.from('ploan').insert(row).select().single();
+  if (error) { $('#vlmsg').textContent = 'Not saved: ' + error.message; return; }
+  V.loan = [data, ...(V.loan || [])].sort((p, q) => q.as_at.localeCompare(p.as_at)); drawLoan(); f.reset(); $('#vlmsg').textContent = 'Saved.'; };
 async function loadPdocs() { if (!navigator.onLine) { $('#vdl').innerHTML = '<p class="muted">Private documents need signal to open.</p>'; return; }
   const { data, error } = await sb.from('pdocs').select('*').order('doc_date', { ascending: false });
   if (error) { $('#vdl').innerHTML = '<p class="muted">Could not load private documents. If the private setup has not been run in Supabase yet, run supabase/private.sql.</p>'; return; }
