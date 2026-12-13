@@ -390,13 +390,19 @@ const Rf = n => (n < 0 ? '−R ' : 'R ') + Math.abs(Math.round(n)).toLocaleStrin
 async function loadFin() { const el = $('#vfinb'); if (!navigator.onLine) { el.innerHTML = '<p class="small muted">Needs signal.</p>'; return; }
   const { data, error } = await sb.from('pfin').select('data').eq('id', 'summary').maybeSingle();
   if (error || !data) { el.innerHTML = '<p class="small muted">Not set up yet: run private_financials.sql in Supabase.</p>'; return; }
-  const d = data.data, c10 = (d.coc || []).find(x => x.rate === '10%') || {};
-  el.innerHTML = `<div class="pgrid"><div><span>Put in to ${esc(d.asof)}</span><b>${Rf(d.invested)}</b></div><div><span>Paid back</span><b>R 0</b></div><div><span>Worth at 10% by Feb 2026</span><b>${Rf(c10.feb26 || 0)}</b></div><div><span>Company book value</span><b>${Rf(d.book)}</b></div></div>
-  <p class="small">Over ${d.years.length} years: ${Rf(d.years.reduce((a, y) => a + y.nut, 0))} of nut sales and ${Rf(d.years.reduce((a, y) => a + (y.sal || 0), 0))} of monthly salary, against ${Rf(d.years.reduce((a, y) => a + y.cost, 0))} of costs. Result = nut sales + monthly salary − costs; bonuses count as money put in.</p>
-  <div class="scroll"><table class="tbl"><thead><tr><th>Year</th><th>Nut sales</th><th>Monthly salary</th><th>Bonuses</th><th>Costs</th><th>Result</th><th>Per ha</th><th>Put in</th></tr></thead><tbody>${d.years.map(y => `<tr><td>${esc(y.y)}</td><td>${Rf(y.nut)}</td><td>${Rf(y.sal || 0)}</td><td>${Rf(y.bon || 0)}</td><td>${Rf(y.cost)}</td><td>${Rf(y.res)}</td><td>${Rf(y.res / d.ha)}</td><td>${Rf(y.inn)}</td></tr>`).join('')}</tbody></table></div>
-  <p class="small muted">Plus ${Rf(d.start_in)} put in before FYE2017.</p>
-  <div class="scroll"><table class="tbl"><thead><tr><th>Interest a year</th><th>Worth by Feb 2025</th><th>Worth by Feb 2026</th><th>Still to recover</th></tr></thead><tbody>${(d.coc || []).map(x => `<tr><td>${esc(x.rate === '0%' ? '0% (cash only)' : x.rate)}</td><td>${Rf(x.feb25)}</td><td>${Rf(x.feb26)}</td><td>${Rf(x.gap)}</td></tr>`).join('')}</tbody></table></div>
-  <p class="small muted">${esc(d.notes || '')}</p>`; }
+  const d = data.data;
+  if (!d.loan) { el.innerHTML = '<p class="small muted">Run the latest private_financials.sql in Supabase to see the new layout.</p>'; return; }
+  const L = d.loan, last = L[L.length - 1], pin = L.reduce((a, x) => a + Math.max(0, x.mv), 0), pout = -L.reduce((a, x) => a + Math.min(0, x.mv), 0), c10 = (d.coc || []).find(x => x.rate === '10%') || {};
+  const T = (head, rows) => `<div class="scroll"><table class="tbl"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  el.innerHTML = `<h3>Loan account by year, from the statements</h3><div class="pgrid"><div><span>Owed to you at ${esc(d.asof)}</span><b>${Rf(last.bal)}</b></div><div><span>Put in</span><b>${Rf(pin)}</b></div><div><span>Paid back</span><b>${Rf(pout)}</b></div><div><span>Worth at 10% by Feb 2026</span><b>${Rf(c10.feb26 || 0)}</b></div></div>
+  ${T(['Year', 'Put in / (paid back)', 'Balance'], L.map(x => [esc(x.y), Rf(x.mv), Rf(x.bal)]))}
+  <h3>Per hectare, year by year</h3>
+  ${T(['Year', 'Revenue', 'Nut sales', 'Fertiliser &amp; poison', 'Fuel', 'Labour'], d.years.map(y => [esc(y.y), Rf(y.rha), Rf(y.nha), Rf(y.fert), Rf(y.fuel), Rf(y.lab)]))}
+  <h3>Signed results</h3>
+  ${T(['Year', 'Revenue', 'Costs', 'Profit before tax'], d.years.map(y => [esc(y.y), Rf(y.rev), Rf(y.cost), Rf(y.pbt)]))}
+  <h3>At a cost of capital</h3>
+  ${T(['Interest a year', 'Worth by Feb 2025', 'Worth by Feb 2026', 'Still to recover'], (d.coc || []).map(x => [esc(x.rate === '0%' ? '0% (cash only)' : x.rate), Rf(x.feb25), Rf(x.feb26), Rf(x.gap)]))}
+  <p class="small muted">"Still to recover" is after the company's book value of ${Rf(d.book)}. ${esc(d.notes || '')}</p>`; }
 async function loadLoan() { const el = $('#vloanb'); if (!navigator.onLine) { el.innerHTML = '<p class="small muted">Needs signal.</p>'; return; }
   const { data, error } = await sb.from('ploan').select('*').order('as_at', { ascending: false });
   if (error) { el.innerHTML = '<p class="small muted">Not set up yet: run loan_account.sql in Supabase.</p>'; return; }
