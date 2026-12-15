@@ -81,7 +81,7 @@ async function flush() {
       if (it.op === 'insert') res = await q.upsert(row, { onConflict: k });
       else if (it.op === 'update') { const { [k]: key, ...rest } = row; res = await q.update(rest).eq(k, key); }
       else if (it.op === 'delete') res = await q.delete().eq(k, row[k]);
-      if (res.error) { if (/JWT|auth|401/.test(res.error.message)) throw res.error; console.warn(res.error); }
+      if (res.error) { if (/JWT|auth|401|does not exist|schema cache|PGRST20|42P01|42703/.test((res.error.code || '') + ' ' + res.error.message)) throw res.error; console.warn(res.error); }
       outbox.shift(); store.set('outbox', outbox);
       const L = rows[it.table]; const j = L.findIndex(r => r[k] === row[k]); if (j >= 0 && it.op !== 'delete') { L[j] = { ...L[j], ...row }; delete L[j]._pending; saveLocal(it.table); }
       syncLabel();
