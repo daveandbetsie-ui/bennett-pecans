@@ -80,13 +80,18 @@
 </div></section>
 
 <section class="view" id="leaf"><div class="wrap">
-  <div class="head"><div><h2 id="lt">Leaf sap analysis</h2><p class="muted small" id="ls"></p></div>
-  <span class="seg" id="lo"><button data-o="P1" aria-pressed="true">P1</button><button data-o="P2" aria-pressed="false">P2</button></span></div>
-  <div class="chips" id="lp"></div>
-  <svg class="chart" id="lc" role="img" aria-label="Trend of the selected element against its standard"></svg>
-  <p class="small muted">Shortlands Laboratory results. Dashed line: the lab's standard. One sample is dated 11/09/2023 in the sheet, between Oct and Dec 2022; probably 11/11/2022.</p>
+  <div class="lstick" id="lstick">
+    <div class="lhead"><h2 id="lt">Leaf sap analysis</h2><span class="muted small" id="ls"></span></div>
+    <svg class="chart" id="lc" role="img" aria-label="Trend of the selected element against its standard"></svg>
+    <div class="ctl">
+      <span class="seg" id="lo"><button data-o="P1" aria-pressed="true">P1</button><button data-o="P2" aria-pressed="false">P2</button></span>
+      <span class="seg" id="lr"><button data-r="all" aria-pressed="true">All</button><button data-r="60">5y</button><button data-r="36">3y</button><button data-r="12">1y</button><button data-r="6">6m</button><button data-r="last">Latest</button></span>
+    </div>
+    <div class="chips one" id="lp"></div>
+  </div>
+  <p class="small muted">Shortlands Laboratory results. Dashed line: the lab's standard. Tap a point to see its value. One sample is dated 11/09/2023 in the sheet, between Oct and Dec 2022; probably 11/11/2022.</p>
   <h3>Latest sample, <span id="ld"></span></h3>
-  <div class="scroll"><table class="tbl" id="lt2"><thead><tr><th>Element</th><th>Result</th><th>Standard</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+  <div class="tblwrap"><table class="tbl" id="lt2"><thead><tr><th>Element</th><th>Result</th><th>Standard</th><th>Status</th></tr></thead><tbody></tbody></table></div>
   <p class="small muted">Status bands are a rough reading of result ÷ standard: under 50% critical, 50–90% low, 90–110% on standard, over 110% high.</p>
 </div></section>
 

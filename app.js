@@ -136,7 +136,7 @@ $('#out').onclick = async () => { if (outbox.length && !confirmOnce($('#out'), '
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') drawLeaf(); if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
@@ -295,20 +295,36 @@ function status(p, v) { const s = stdN(p.std); if (typeof v !== 'number' || !isF
   if (p.s === 'Growth') return v * 100 >= s ? ['On target', 'var(--ok)'] : ['Below target', 'var(--low)'];
   if (p.s === 'Brix') return v >= 12 ? (v <= 16 ? ['On target', 'var(--ok)'] : ['High', 'var(--hi)']) : ['Below 12', 'var(--low)'];
   const r = v / s; return r < .5 ? ['Critical low', 'var(--low)'] : r < .9 ? ['Low', '#d9822b'] : r <= 1.1 ? ['On standard', 'var(--ok)'] : ['High', 'var(--hi)']; }
+let lr_ = 'all', lsel_ = null;
 function drawLeaf() { const Lf = D.leaf[lo_]; const P = Lf.params.filter(p => p.s !== 'NH4' && p.v.some(v => num(v) !== null));
   $('#lp').innerHTML = P.map(p => `<button data-s="${esc(p.s)}" aria-pressed="${p.s === lp_}">${esc(p.s)}</button>`).join('');
-  $('#ls').textContent = `${lo_}: ${Lf.dates.length} samples, ${Lf.dates[0]} to ${Lf.dates.at(-1)}`;
-  const last = Lf.dates.length - 1; $('#ld').textContent = Lf.dates[last];
+  const last = Lf.dates.length - 1; $('#ld').textContent = `${Lf.dates[last]} (${lo_})`;
   $('#lt2 tbody').innerHTML = Lf.params.map(p => { const v = p.v[last]; const st = typeof v === 'number' ? status(p, v) : (typeof v === 'string' && v.trim().startsWith('<') ? ['Below detection', '#8a7a6c'] : null); return `<tr><td>${esc(p.n)} (${esc(p.s)})</td><td>${esc(typeof v === 'number' ? +v.toFixed(3) : v)}</td><td>${esc(p.std)}</td><td>${st ? `<span class="pill" style="background:${st[1]}">${st[0]}</span>` : ''}</td></tr>`; }).join('');
-  const p = Lf.params.find(x => x.s === lp_) || P[0]; const svg = $('#lc'), w = svg.clientWidth || 360, h = 280, m = { l: 46, r: 10, t: 14, b: 28 };
-  const vals = p.v.map(num), s = stdN(p.std); const sv = p.s === 'Growth' ? s / 100 : s; const mx = Math.max(...vals.filter(v => v !== null), isFinite(sv) ? sv : 0) * 1.1 || 1;
-  const X = i => m.l + i * (w - m.l - m.r) / (vals.length - 1), Y = v => h - m.b - (v / mx) * (h - m.t - m.b);
+  const p = Lf.params.find(x => x.s === lp_) || P[0]; lp_ = p.s;
+  const tt = d => new Date(d + 'T12:00:00').getTime();
+  let pts = Lf.dates.map((d, i) => ({ d, t: tt(d), v: num(p.v[i]) })).filter(q => q.v !== null).sort((a, b) => a.t - b.t);
+  const tEnd = pts.length ? pts[pts.length - 1].t : Date.now();
+  if (lr_ === 'last') pts = pts.slice(-1); else if (lr_ !== 'all') { const from = new Date(tEnd); from.setMonth(from.getMonth() - +lr_); pts = pts.filter(q => q.t >= from.getTime()); }
+  $('#ls').textContent = `${pts.length} sample${pts.length === 1 ? '' : 's'}${pts.length ? `, ${pts[0].d}${pts.length > 1 ? ' to ' + pts[pts.length - 1].d : ''}` : ''}`;
+  const svg = $('#lc'), w = svg.clientWidth || 360, h = svg.clientHeight || 200, m = { l: 46, r: 14, t: 14, b: 24 };
+  const s = stdN(p.std), sv = p.s === 'Growth' ? s / 100 : s;
+  const mx = Math.max(...pts.map(q => q.v), isFinite(sv) ? sv : 0, 0) * 1.15 || 1;
+  let t0 = pts.length ? pts[0].t : tEnd - 864e5, t1 = pts.length ? pts[pts.length - 1].t : tEnd; if (t1 - t0 < 30 * 864e5) { t0 -= 15 * 864e5; t1 += 15 * 864e5; }
+  const X = t => m.l + (t - t0) / (t1 - t0) * (w - m.l - m.r), Y = v => h - m.b - (v / mx) * (h - m.t - m.b);
   let g = ''; for (let k = 0; k <= 4; k++) { const v = mx * k / 4; g += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--mute)">${+v.toPrecision(3)}</text>`; }
-  let lx = -99; Lf.dates.forEach((d, i) => { const yr = d.slice(0, 4); if ((i === 0 || yr !== Lf.dates[i - 1].slice(0, 4)) && X(i) - lx > 36) { lx = X(i); g += `<text x="${X(i)}" y="${h - 8}" font-size="11" text-anchor="middle" fill="var(--mute)">${yr}</text>`; } });
+  const span = (t1 - t0) / 864e5, ticks = []; const c = new Date(t0); c.setDate(1); c.setHours(12);
+  const step = span > 900 ? 12 : span > 400 ? 6 : span > 120 ? 2 : 1; if (step === 12) c.setMonth(0); while (c.getTime() <= t1) { if (c.getTime() >= t0) ticks.push(new Date(c)); c.setMonth(c.getMonth() + step); }
+  let lx = -99; ticks.forEach(d => { const x = X(d.getTime()); if (x - lx < 34) return; lx = x; const lab = step === 12 ? d.getFullYear() : d.toLocaleDateString('en-ZA', { month: 'short' }) + (d.getMonth() === 0 || step >= 6 ? " '" + String(d.getFullYear()).slice(2) : ''); g += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${h - m.b}" stroke="var(--line)" opacity=".5"/><text x="${x}" y="${h - 6}" font-size="11" text-anchor="middle" fill="var(--mute)">${lab}</text>`; });
   if (isFinite(sv)) g += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(sv)}" y2="${Y(sv)}" stroke="var(--amber)" stroke-width="2" stroke-dasharray="6 5"/><text x="${w - m.r}" y="${Y(sv) - 5}" text-anchor="end" font-size="11" fill="var(--mute)">standard ${esc(p.std)}</text>`;
-  const pts = vals.map((v, i) => v === null ? null : [X(i), Y(v)]).filter(Boolean);
-  g += `<polyline fill="none" stroke="var(--leaf)" stroke-width="2.5" points="${pts.map(q => q.join(',')).join(' ')}"/>` + pts.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="var(--leaf)"/>`).join('');
+  if (pts.length > 1) g += `<polyline fill="none" stroke="var(--leaf)" stroke-width="2.5" points="${pts.map(q => X(q.t) + ',' + Y(q.v)).join(' ')}"/>`;
+  const lab = pts.length <= 8; pts.forEach((q, i) => { const on = lsel_ === q.d; g += `<circle class="lpt" data-ld="${q.d}" cx="${X(q.t)}" cy="${Y(q.v)}" r="${on ? 6 : 4}" fill="var(--leaf)" stroke="var(--bg)" stroke-width="1.5"/><circle class="lpt" data-ld="${q.d}" cx="${X(q.t)}" cy="${Y(q.v)}" r="14" fill="transparent"/>`;
+    if (lab || on) { const tx = Math.min(Math.max(X(q.t), m.l + 30), w - m.r - 30); g += `<text x="${tx}" y="${Y(q.v) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">${+q.v.toPrecision(4)}${on || pts.length === 1 ? ' · ' + q.d : ''}</text>`; } });
+  if (!pts.length) g += `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" fill="var(--mute)">No results in this period</text>`;
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.innerHTML = g; $('#lt').textContent = `${p.n}, ${lo_}`; }
+$('#lc').addEventListener('click', e => { const c = e.target.closest('[data-ld]'); lsel_ = c ? (lsel_ === c.dataset.ld ? null : c.dataset.ld) : null; drawLeaf(); });
+$('#lr').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; lr_ = b.dataset.r; lsel_ = null; $$('#lr button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawLeaf(); });
+function setHdr() { const hd = document.querySelector('header'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight + 'px'); }
+addEventListener('resize', setHdr); setTimeout(setHdr, 300);
 $('#lp').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { lp_ = b.dataset.s; drawLeaf(); } });
 $('#lo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; lo_ = b.dataset.o; $$('#lo button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawLeaf(); });
 

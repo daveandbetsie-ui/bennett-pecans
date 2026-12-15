@@ -26,7 +26,7 @@ nav button{flex:none;background:none;border:0;color:#d4f0f5;padding:10px 12px;mi
 nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .acct{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
 .view{display:none}.view.on{display:block}
-.wrap{max-width:900px;margin:0 auto;padding:14px 14px 60px}
+.wrap{max-width:900px;margin:0 auto;padding:14px 14px calc(120px + env(safe-area-inset-bottom))}
 #map{position:relative;height:calc(100dvh - 98px - env(safe-area-inset-top))}
 #lmap{position:absolute;inset:0;background:#16302f}
 .mctl{position:absolute;right:10px;top:10px;z-index:500;display:grid;gap:8px}
@@ -120,3 +120,16 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .scroll .tbl thead th{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:0 1px 0 var(--line)}
 .scroll .tbl th:first-child,.scroll .tbl td:first-child{position:sticky;left:0;z-index:1;background:var(--bg);box-shadow:1px 0 0 var(--line);white-space:normal;min-width:110px;max-width:160px}
 .scroll .tbl thead th:first-child{z-index:3;background:var(--card)}
+
+/* keep the last table row clear of the phone's bottom bar */
+.scroll{max-height:calc(100dvh - var(--hdr,100px) - 70px - env(safe-area-inset-bottom))}
+.scroll .tbl tbody tr:last-child td{padding-bottom:22px}
+.tblwrap{overflow-x:auto}
+/* leaf sap: chart frozen under the header */
+.lstick{position:sticky;top:var(--hdr,98px);z-index:5;background:var(--bg);padding:6px 0 4px;border-bottom:1px solid var(--line);margin:0 -14px;padding-left:14px;padding-right:14px}
+.lhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.lhead h2{font-size:20px;margin:2px 0}
+.lstick .chart{height:180px}
+.ctl{display:flex;flex-wrap:nowrap;gap:6px;margin:4px 0;overflow-x:auto;scrollbar-width:none}.ctl .seg{flex:none}.ctl .seg button{padding:5px 9px;min-height:34px;font-size:14px}
+.chips.one{flex-wrap:nowrap;overflow-x:auto;margin:4px 0;scrollbar-width:none}.chips.one button{flex:none;min-height:34px;padding:4px 10px}
+.lpt{cursor:pointer}
+#lt2 td:first-child{white-space:normal}#lt2 th,#lt2 td{padding:7px 4px}#lt2 .pill{white-space:nowrap}
