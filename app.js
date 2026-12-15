@@ -1,4 +1,4 @@
-/* Bennett pecans orchard app */
+/* Draken Farming orchard app */
 (() => {
 const SUPA_URL = 'https://avjaktfhboedogehztux.supabase.co';
 const SUPA_KEY = 'sb_publishable_r0WKwUth9gJdvJnj1wUO2w_f48DapyM';
@@ -400,7 +400,7 @@ $('#vrf').onsubmit = async e => { e.preventDefault(); const f = e.target; if (!n
   const { error } = await sb.auth.signInWithPassword({ email: user.email, password: f.pw.value }); f.reset();
   if (error) { $('#vmsg').textContent = 'Password not recognised.'; return; } store.set(vKey(), {}); V.tried = true; $('#vmsg').textContent = 'Lock removed. Choose a new PIN.'; vaultShow(); };
 $('#vbioadd').onclick = async () => { const c = store.get(vKey(), {});
-  try { const cr = await navigator.credentials.create({ publicKey: { challenge: rnd(32), rp: { name: 'Bennett pecans' }, user: { id: rnd(16), name: user.email, displayName: user.email },
+  try { const cr = await navigator.credentials.create({ publicKey: { challenge: rnd(32), rp: { name: 'Draken Farming App' }, user: { id: rnd(16), name: user.email, displayName: user.email },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
     c.cred = b64(cr.rawId); store.set(vKey(), c); $('#vbioset').hidden = true; $('#vdmsg').textContent = 'Fingerprint / face unlock is on for this phone.'; }
   catch (e) { $('#vdmsg').textContent = 'This phone did not allow fingerprint / face unlock. The PIN still works.'; } };
