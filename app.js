@@ -449,10 +449,11 @@ function sapaFind(name) { const n = normP(name); if (!n || !SAPA.length) return 
 const tMatch = (u, t) => { const a = normP(u.t), b = normP(t); return a && b && (a.includes(b) || b.includes(a)); };
 function sapaBadge(name) { const r = sapaFind(name); return r === null ? '' : r ? ' <span class="ok small">✓ SAPA</span>' : ' <span class="warn small">⚠ not on SAPA list</span>'; }
 function sapaText(r, target) { const U = r.uses || [], hit = target ? U.filter(u => tMatch(u, target)) : [];
-  const fmt = u => `${u.t}${u.dose ? ': ' + u.dose : ''}${u.phi && u.phi !== 'Not applicable' ? ', ' + u.phi + ' days before harvest' : ''}`;
+  const fmt = u => `${u.t}${u.dose ? ': ' + u.dose : ''}${u.phi && !/^(Not applicable|N\/A|-)$/i.test(u.phi) ? ', ' + u.phi + ' days before harvest' : ''}`;
   let t = `✓ On the SAPA list: ${r.product}${r.active ? ' (' + r.active + ')' : ''}, reg. ${r.reg_no || '?'}. `;
   if (target && !hit.length && U.length && !/weed|adjuvant/i.test(U[0].t)) return { ok: false, t: t + `⚠ Not registered for "${target}". Registered for: ${U.map(u => u.t).join(', ')}.` };
   const show = hit.length ? hit : U; if (show.some(u => u.dose)) t += 'Registered dose: ' + [...new Set(show.map(fmt))].slice(0, 6).join('; ') + (show.length > 6 ? '…' : '') + '.';
+  if (r.hhp) t += ' ⚠ Highly hazardous pesticide: only trained people may handle it.';
   return { ok: true, t }; }
 function sapaRow(d) { const w = d.querySelector('p.warn,p.ok'); if (!w) return; const sec = d.closest('.sec'); const cat = sec ? sec.dataset.s : 'N'; const name = d.querySelector('[name=p]').value; if (!PEST(cat) || !name) { w.hidden = true; return; } const r = sapaFind(name);
   if (r === null) { w.hidden = true; return; } w.hidden = false; const tg = (sec.querySelector('[name=target]')?.value || '').trim();
