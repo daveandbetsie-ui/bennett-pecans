@@ -136,7 +136,7 @@ $('#out').onclick = async () => { if (outbox.length && !confirmOnce($('#out'), '
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') drawLeaf(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') drawLeaf(); if (v === 'probes') loadProbes(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
@@ -194,7 +194,7 @@ function onFix(p) {
 
 /* tree panel */
 function panel() {
-  const t = sel; if (!t) return;
+  const t = sel; if (!t) return; delete $('#tp').dataset.probe;
   const nb = T.filter(x => x.o === t.o && x.r === t.r).length;
   const my = rows.notes.filter(n => n.tree === t.id);
   const ob = rows.obs.filter(o => o.tree === t.id || o.row_id === t.o + '-R' + pad(t.r));
@@ -216,14 +216,34 @@ bindFind();
 function openLog(t) { show('obs'); const f = $('#of'); f.tree.value = t.id; f.row.value = '';
   $('#otree').hidden = false; $('#otree').innerHTML = `<div class="tid" style="font-size:24px">${t.id}</div><div class="muted small">${CV[t.cv].n} · ${t.o} · row ${t.r}, tree ${t.t} · block ${t.b}</div>`; window.scrollTo(0, 0); }
 
-/* ---------- probes ---------- */
-function probePanel(p) { sel = null; selRing.setLatLng([p.lat, p.lon]).addTo(map);
-  $('#tp').innerHTML = `<div class="tid">Probe · Block ${p.block}</div><div class="muted small">Pulse / IrriCheck probe ${esc(p.serial)}</div>
-  <dl class="kv"><dt>Block</dt><dd>${p.block} (${p.block <= 3 ? 'P1' : 'P2'})</dd><dt>Nearest tree</dt><dd>${esc(p.near)}</dd>${p.block === 2 ? '<dt>Also records</dt><dd>Rainfall</dd>' : ''}</dl>
-  <div class="panel uc small">🚧 Live readings coming once IrriCheck gives us data access.</div>
-  <div class="find"><input id="q" placeholder="Find a tree, e.g. P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn alt" id="go">Find</button></div>`; bindFind(); }
-$('#pl').innerHTML = (D.probes || []).map(p => `<div class="ev"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><span class="d">Block ${p.block}</span> <span class="tag">${p.block <= 3 ? 'P1' : 'P2'}</span>${p.block === 2 ? ' <span class="tag">rain gauge</span>' : ''}<div class="small muted">Probe ${esc(p.serial)} · nearest tree ${esc(p.near)}</div></div><button class="btn alt" data-pb="${p.block}">Show on map</button></div>
-<div class="pgrid"><div><span>Topsoil 0–400 mm</span><b>– mm</b></div><div><span>Bottomsoil 400–800 mm</span><b>– mm</b></div><div><span>Next irrigation</span><b>–</b></div><div><span>Soil temp 100 mm</span><b>– °C</b></div>${p.block === 2 ? '<div><span>Rain today</span><b>– mm</b></div>' : ''}</div></div>`).join('');
+/* ---------- probes (live from IrriCheck via Supabase) ---------- */
+const PR = { snap: null, at: null, busy: false };
+const pState = (def, ref) => { if (def == null || !ref) return ['', '–']; if (def <= 0) return ['full', 'Full']; const f = def / ref; return f >= .9 ? ['need', 'At refill point'] : f >= .6 ? ['dry', 'Drying'] : ['ok', 'OK']; };
+function pBlock(b) { const d = PR.snap; return d && d.recommendation ? d.recommendation['Block ' + b] : null; }
+function pDays() { const d = PR.snap, r = d && d.recommendation ? Object.values(d.recommendation).find(x => x.forecast) : null; return r ? Object.keys(r.forecast) : []; }
+function pNext(r) { if (!r) return '–'; const days = pDays(); for (let i = 1; i <= 7; i++) { const v = r['recom_day_' + i]; if (v && v !== '0') return `${esc(days[i - 1] || 'Day ' + i)}, ${esc(String(v))}`; } return 'None in the next 7 days'; }
+function pLayer(r, k, lbl) { if (!r) return `<div><span>${lbl}</span><b>–</b></div>`; const [c, t] = pState(r['deficit_' + k], r['refill_' + k]);
+  return `<div class="pv ${c}"><span>${lbl}</span><b>${r['deficit_' + k]} mm</b><em>${t}</em><span>refill at ${r['refill_' + k]} mm</span></div>`; }
+function pTemps(b) { const t = PR.snap && PR.snap.temperature ? PR.snap.temperature['Block ' + b] : null; return t ? Object.entries(t).map(([k, v]) => `${esc(k)} ${v}°`).join(' · ') : ''; }
+function pCard(p, withBtn) { const r = pBlock(p.block), t = PR.snap && PR.snap.temperature ? PR.snap.temperature['Block ' + p.block] : null;
+  return `<div class="pgrid">${pLayer(r, 'top', 'Topsoil 0–400 mm deficit')}${pLayer(r, 'bottom', 'Bottomsoil 400–800 mm deficit')}<div><span>Next irrigation</span><b style="font-size:15px">${pNext(r)}</b></div><div><span>Soil temp, top sensor</span><b>${t && t.T1 != null ? t.T1 + ' °C' : '–'}</b></div></div>
+  ${t ? `<div class="tline">Soil temps by sensor (T1 top): ${pTemps(p.block)}</div>` : ''}${r ? `<div class="tline">Probe reading ${esc(r.last_reading_ts || '')}</div>` : ''}`; }
+function drawProbes() {
+  $('#pl').innerHTML = (D.probes || []).map(p => `<div class="ev"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><span class="d">Block ${p.block}</span> <span class="tag">${p.block <= 3 ? 'P1' : 'P2'}</span><div class="small muted">Probe ${esc(p.serial)} · nearest tree ${esc(p.near)}</div></div><button class="btn alt" data-pb="${p.block}">Show on map</button></div>${pCard(p)}</div>`).join('');
+  const days = pDays(), r1 = PR.snap && PR.snap.recommendation ? Object.values(PR.snap.recommendation).find(x => x.forecast) : null;
+  $('#pfc').hidden = !r1; if (r1) $('#pfcl').innerHTML = days.map(k => { const f = r1.forecast[k]; return `<div><b>${esc(k)}</b>${esc(f.minTemp)}–${esc(f.maxTemp)}°<br>${esc(String(f.rain).replace(/[^\d.,a-z ]/gi, '').trim())}<br><span class="muted">${esc(f.wind)}</span></div>`; }).join('');
+  $('#pstat').textContent = PR.at ? `Updated from IrriCheck ${new Date(PR.at).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : (navigator.onLine ? 'No readings yet. The IrriCheck link may not be set up in Supabase (run probes.sql).' : 'Offline: showing the last readings this phone saw.');
+  if (sel === null && $('#tp').dataset.probe) { const p = D.probes.find(x => x.block === +$('#tp').dataset.probe); if (p) probePanel(p); } }
+async function loadProbes(force) { if (PR.busy) return; const c = store.get('probes', null); if (c && !PR.snap) { PR.snap = c.data; PR.at = c.at; drawProbes(); }
+  if (!navigator.onLine || !user) { drawProbes(); return; } PR.busy = true;
+  try { const get = async () => { const { data } = await sb.from('probe_snap').select('data,fetched_at').eq('id', 1).maybeSingle(); if (data && data.data) { PR.snap = data.data; PR.at = data.fetched_at; store.set('probes', { data: PR.snap, at: PR.at }); } };
+    await get(); const old = !PR.at || Date.now() - new Date(PR.at) > 10 * 60e3;
+    if (old || force) { await sb.rpc('probe_tick'); await new Promise(r => setTimeout(r, 6000)); await sb.rpc('probe_tick'); await get(); }
+  } catch (e) { } PR.busy = false; drawProbes(); }
+function probePanel(p) { sel = null; selRing.setLatLng([p.lat, p.lon]).addTo(map); $('#tp').dataset.probe = p.block;
+  $('#tp').innerHTML = `<div class="tid">Probe · Block ${p.block}</div><div class="muted small">Pulse / IrriCheck probe ${esc(p.serial)} · ${p.block <= 3 ? 'P1' : 'P2'} · nearest tree ${esc(p.near)}</div>
+  ${pCard(p)}
+  <div class="find"><input id="q" placeholder="Find a tree, e.g. P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn alt" id="go">Find</button></div>`; bindFind(); if (!PR.snap) loadProbes(); }
 $('#pl').addEventListener('click', e => { const b = e.target.closest('[data-pb]'); if (!b) return; const p = D.probes.find(x => x.block === +b.dataset.pb); show('map'); centerOn([p.lat, p.lon], 18); probePanel(p); });
 
 /* ---------- field log ---------- */

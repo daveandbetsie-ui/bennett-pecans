@@ -141,9 +141,10 @@
 
 <section class="view" id="probes"><div class="wrap">
   <h2>Soil probes</h2>
-  <div class="panel uc"><b>🚧 Under construction.</b> Live soil moisture, water levels and rainfall from the Pulse (IrriCheck) probes will show here once IrriCheck gives us access to the data. For now this shows where each probe is. Each card will show the water balance in the topsoil (0–400 mm) and bottomsoil (400–800 mm), the next recommended irrigation, and soil temperature, the same as in Pulse.</div>
+  <p class="small muted" id="pstat">Loading the latest readings…</p>
+  <div class="panel" id="pfc" hidden><b>Weather forecast</b><div class="fc" id="pfcl"></div></div>
   <div class="feed" id="pl"></div>
-  <p class="small muted">Positions are matched from the Pulse app's map, to within roughly 5–10 m. Block 2's probe also records rainfall.</p>
+  <p class="small muted">Live from IrriCheck (Pulse), refreshed every 15 minutes. "Deficit" is how many millimetres of water the soil layer has lost since it was full; when it reaches the refill point, the block needs water. A negative deficit means the layer is wetter than full. "Next irrigation" is IrriCheck's own recommendation. Probe positions are matched from the Pulse map, to within about 5–10 m. IrriCheck's feed has no rainfall figure yet, so Block 2's rain gauge isn't shown here.</p>
 </div></section>
 <section class="view" id="blocks"><div class="wrap">
   <h2>Irrigation blocks</h2>
