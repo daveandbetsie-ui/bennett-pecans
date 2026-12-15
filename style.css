@@ -114,3 +114,9 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .ryears{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ryears label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:4px 10px;font-size:14px}
 .ryears i{width:10px;height:10px;border-radius:2px;display:inline-block}
 .rchart svg{width:100%;height:auto;display:block}.rchart text{fill:var(--mute);font-size:10px}
+/* frozen header row and first column in every table */
+.scroll{overflow:auto;max-height:72dvh;border:1px solid var(--line);border-radius:8px;overscroll-behavior:contain}
+.scroll .tbl{border-collapse:separate;border-spacing:0}
+.scroll .tbl thead th{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:0 1px 0 var(--line)}
+.scroll .tbl th:first-child,.scroll .tbl td:first-child{position:sticky;left:0;z-index:1;background:var(--bg);box-shadow:1px 0 0 var(--line);white-space:normal;min-width:110px;max-width:160px}
+.scroll .tbl thead th:first-child{z-index:3;background:var(--card)}
