@@ -354,12 +354,13 @@ function drawFeed() { const L2 = allApps().filter(a => fo_ === 'all' || a.area =
   <div class="prods">${(a.products || []).map(p => `<span><b>${esc(p.p)}</b> ${esc(p.rate)} ${esc(p.unit || '')}</span>`).join('')}</div>${a.water || a.applied_by || a.note ? `<div class="small muted" style="margin-top:4px">${a.water ? esc(a.water) + ' L water/ha. ' : ''}${a.applied_by ? 'By ' + esc(a.applied_by) + '. ' : ''}${esc(a.note || '')}</div>` : ''}${a.id ? `<button class="btn alt" data-del="${esc(a.id)}" style="margin-top:6px;min-height:36px;padding:4px 10px">Delete</button>` : ''}</div>`).join('');
   const lp = new Map(); allApps().forEach(a => (a.products || []).forEach(p => { const k = String(p.p).trim(); const v = lp.get(k) || { last: a.app_date, n: 0 }; v.n++; if (a.app_date > v.last) v.last = a.app_date; lp.set(k, v); }));
   $('#lastp tbody').innerHTML = [...lp].sort((a, b) => b[1].last.localeCompare(a[1].last)).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.last)}</td><td>${v.n}</td></tr>`).join('');
-  $('#plist')?.remove(); document.body.insertAdjacentHTML('beforeend', `<datalist id="plist">${[...lp.keys()].sort().map(o => `<option value="${esc(o)}">`).join('')}</datalist>`); }
+  $('#plist')?.remove(); document.body.insertAdjacentHTML('beforeend', `<datalist id="plist">${[...new Set([...lp.keys(), ...SAPA.map(x => x.product)])].sort().map(o => `<option value="${esc(o)}">`).join('')}</datalist>`); }
 $('#fl').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirmOnce(b, 'Tap again to delete')) return; queue('apps', 'delete', { id: b.dataset.del }); });
 $('#fo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fo_ = b.dataset.o; $$('#fo button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawFeed(); });
 function prodRow(v) { const d = document.createElement('div'); d.className = 'row'; d.innerHTML = `<label>Product<input name="p" list="plist" required></label><label>Rate<input name="rate" inputmode="decimal" required></label><label>Unit<select name="unit"><option>kg/ha</option><option>L/ha</option><option>kg/100 L</option><option>mL/100 L</option><option>g/tree</option><option>kg or L/ha</option></select></label><button type="button" class="x" aria-label="Remove product">×</button><p class="warn small" hidden></p>`; d.querySelector('.x').onclick = () => d.remove(); if (v) { d.querySelector('[name=p]').value = v.p || ''; d.querySelector('[name=rate]').value = v.rate || ''; const u = d.querySelector('[name=unit]'); if (v.unit && ![...u.options].some(o => o.value === v.unit)) u.add(new Option(v.unit)); if (v.unit) u.value = v.unit; } d.querySelector('[name=p]').addEventListener('change', () => sapaRow(d, $('#af').type.value)); $('#pr').append(d); sapaRow(d, $('#af').type.value); }
 prodRow(); $('#addp').onclick = prodRow;
 $('#af').where.onchange = e => $('#bl').hidden = e.target.value !== 'blocks';
+$('#af').target.addEventListener('change', () => $$('#pr .row').forEach(r => sapaRow(r, $('#af').type.value)));
 $('#af').type.onchange = e => { $$('#pr .row').forEach(r => sapaRow(r, e.target.value)); $('#tgt').hidden = !PEST(e.target.value); };
 $('#af').date.value = today(); $('#rf').date.value = today();
 $('#af').onsubmit = e => { e.preventDefault(); const f = e.target; const products = $$('#pr .row').map(r => ({ p: r.querySelector('[name=p]').value.trim(), rate: r.querySelector('[name=rate]').value.trim(), unit: r.querySelector('[name=unit]').value })).filter(p => p.p);
@@ -404,14 +405,27 @@ $('#pef').onsubmit = e => { e.preventDefault(); const f = e.target; const R = $$
   $('#pedit').hidden = true; $('#plans').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 /* ---------- SAPA list check ---------- */
-let SAPA = store.get('sapa', []);
-async function loadSapa() { if (!navigator.onLine) return sapaStatus(); try { const { data, error } = await sb.from('sapa_list').select('product,active,cat,target,rate,reg_no').limit(5000); if (!error && data) { SAPA = data; store.set('sapa', SAPA); } } catch (e) { } sapaStatus(); drawPlans(); }
-function sapaStatus() { const el = $('#sapast'); if (el) el.textContent = SAPA.length ? `SAPA list: ${SAPA.length} products loaded. Disease, insect and weed products not on it get a warning.` : 'SAPA list not loaded yet: send the SAPA sheet to Claude to load it. Until then products are not checked.'; }
+// lib/sapa.json = SAPA registered product list for pecans (Oct 2023). Extra rows can be added in the sapa_list table.
+let SAPA = store.get('sapa2', []), SAPA_SRC = '';
+async function loadSapa() { try { const r = await fetch('lib/sapa.json', { cache: 'no-cache' }); if (r.ok) { const j = await r.json(); SAPA_SRC = j.src; SAPA = j.items; } } catch (e) { }
+  if (navigator.onLine) { try { const { data, error } = await sb.from('sapa_list').select('product,active,cat,target,rate,reg_no'); if (!error && data && data.length) SAPA = [...SAPA.filter(x => x.src !== 'db'), ...data.map(d => ({ product: d.product, active: d.active, cat: d.cat, reg_no: d.reg_no, src: 'db', uses: [{ t: d.target || '', dose: d.rate || '', phi: '' }] }))]; } catch (e) { } }
+  store.set('sapa2', SAPA); sapaStatus(); drawPlans(); drawFeed(); }
+function sapaStatus() { const el = $('#sapast'); if (el) el.textContent = SAPA.length ? `SAPA registered list (${SAPA_SRC.replace(/^.*update /, '') || 'loaded'}): ${SAPA.length} products. Disease, insect and weed products are checked against it, and the registered dose for the target is shown.` : 'SAPA list not loaded yet.'; }
 const normP = s => String(s || '').toLowerCase().replace(/®|™/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-function sapaFind(name) { const n = normP(name); if (!n || !SAPA.length) return null; return SAPA.find(x => { const m = normP(x.product); return m && (m === n || (m.length > 3 && n.includes(m)) || (n.length > 3 && m.includes(n))); }) || false; }
+function sapaFind(name) { const n = normP(name); if (!n || !SAPA.length) return null;
+  return SAPA.find(x => normP(x.product) === n) || SAPA.find(x => { const m = normP(x.product); return m.length > 3 && (n.startsWith(m + ' ') || m.startsWith(n + ' ')); }) || false; }
+const tMatch = (u, t) => { const a = normP(u.t), b = normP(t); return a && b && (a.includes(b) || b.includes(a)); };
 function sapaBadge(name) { const r = sapaFind(name); return r === null ? '' : r ? ' <span class="ok small">✓ SAPA</span>' : ' <span class="warn small">⚠ not on SAPA list</span>'; }
-function sapaRow(d, cat) { const w = d.querySelector('.warn'); if (!w) return; const name = d.querySelector('[name=p]').value; if (!PEST(cat) || !name) { w.hidden = true; return; } const r = sapaFind(name);
-  if (r === null) { w.hidden = true; return; } w.hidden = false; w.className = r ? 'ok small' : 'warn small'; w.textContent = r ? `✓ On the SAPA list${r.active ? ' (' + r.active + ')' : ''}${r.rate ? ', registered rate ' + r.rate : ''}` : '⚠ Not on the SAPA approved list. Check with your adviser before using it.'; }
+function sapaText(r, target) { const U = r.uses || [], hit = target ? U.filter(u => tMatch(u, target)) : [];
+  const fmt = u => `${u.t}${u.dose ? ': ' + u.dose : ''}${u.phi && u.phi !== 'Not applicable' ? ', ' + u.phi + ' days before harvest' : ''}`;
+  let t = `✓ On the SAPA list: ${r.product}${r.active ? ' (' + r.active + ')' : ''}, reg. ${r.reg_no || '?'}. `;
+  if (target && !hit.length && U.length && !/weed|adjuvant/i.test(U[0].t)) return { ok: false, t: t + `⚠ Not registered for "${target}". Registered for: ${U.map(u => u.t).join(', ')}.` };
+  const show = hit.length ? hit : U; if (show.some(u => u.dose)) t += 'Registered dose: ' + [...new Set(show.map(fmt))].slice(0, 6).join('; ') + (show.length > 6 ? '…' : '') + '.';
+  return { ok: true, t }; }
+function sapaRow(d, cat) { const w = d.querySelector('.warn,.ok'); if (!w) return; const name = d.querySelector('[name=p]').value; if (!PEST(cat) || !name) { w.hidden = true; return; } const r = sapaFind(name);
+  if (r === null) { w.hidden = true; return; } w.hidden = false; const tg = ($('#af').contains(d) ? $('#af').target.value : '').trim();
+  if (!r) { w.className = 'warn small'; w.textContent = '⚠ Not on the SAPA registered list for pecans. Check with your adviser before using it.'; return; }
+  const x = sapaText(r, tg); w.className = (x.ok ? 'ok' : 'warn') + ' small'; w.textContent = x.t; }
 
 /* ---------- leaf sap import (Shortlands workbook) ---------- */
 const LEAF0 = JSON.parse(JSON.stringify(D.leaf));

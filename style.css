@@ -142,3 +142,4 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .prow{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}
 .prow label{font-size:13px}.prow .x{justify-self:end}
 #lprev .lpv{margin-top:10px}
+.row>p.ok,.row>p.warn,.prow>p.ok,.prow>p.warn{grid-column:1/-1;margin:2px 0 0;font-weight:600}
