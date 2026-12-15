@@ -714,14 +714,14 @@ async function loadFin() { const el = $('#vfinb'); if (!navigator.onLine) { el.i
   if (!d.loan) { el.innerHTML = '<p class="small muted">Run the latest private_financials.sql in Supabase to see the new layout.</p>'; return; }
   const L = d.loan, last = L[L.length - 1], pin = L.reduce((a, x) => a + Math.max(0, x.mv), 0), pout = -L.reduce((a, x) => a + Math.min(0, x.mv), 0), c10 = (d.coc || []).find(x => x.rate === '10%') || {};
   const T = (head, rows) => `<div class="scroll"><table class="tbl"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  el.innerHTML = `<h3>Loan account by year, from the statements</h3><div class="pgrid"><div><span>Owed to you at ${esc(d.asof)}</span><b>${Rf(last.bal)}</b></div><div><span>Put in</span><b>${Rf(pin)}</b></div><div><span>Paid back</span><b>${Rf(pout)}</b></div><div><span>Worth at 10% by Feb 2026</span><b>${Rf(c10.feb26 || 0)}</b></div></div>
+  el.innerHTML = `<h3>Loan account by year, from the statements</h3><div class="pgrid"><div><span>Owed to you at ${esc(d.asof)}</span><b>${Rf(last.bal)}</b></div><div><span>Put in</span><b>${Rf(pin)}</b></div><div><span>Paid back</span><b>${Rf(pout)}</b></div><div><span>Worth at 10% by ${esc(d.cocA || 'Feb 2025')}</span><b>${Rf((c10.a ?? c10.feb25) || 0)}</b></div></div>
   ${T(['Year', 'Put in / (paid back)', 'Balance'], L.map(x => [esc(x.y), Rf(x.mv), Rf(x.bal)]))}
   <h3>Per hectare, year by year</h3>
   ${T(['Year', 'Revenue', 'Nut sales', 'Fertiliser &amp; poison', 'Fuel', 'Labour'], d.years.map(y => [esc(y.y), Rf(y.rha), Rf(y.nha), Rf(y.fert), Rf(y.fuel), Rf(y.lab)]))}
   <h3>Signed results</h3>
   ${T(['Year', 'Revenue', 'Costs', 'Profit before tax'], d.years.map(y => [esc(y.y), Rf(y.rev), Rf(y.cost), Rf(y.pbt)]))}
   <h3>At a cost of capital</h3>
-  ${T(['Interest a year', 'Worth by Feb 2025', 'Worth by Feb 2026', 'Still to recover'], (d.coc || []).map(x => [esc(x.rate === '0%' ? '0% (cash only)' : x.rate), Rf(x.feb25), Rf(x.feb26), Rf(x.gap)]))}
+  ${T(['Interest a year', 'Worth by ' + esc(d.cocA || 'Feb 2025'), 'Worth by ' + esc(d.cocB || 'Feb 2026'), 'Still to recover'], (d.coc || []).map(x => [esc(x.rate === '0%' ? '0% (cash only)' : x.rate), Rf(x.a ?? x.feb25), Rf(x.b ?? x.feb26), Rf(x.gap)]))}
   <p class="small muted">"Still to recover" is after the company's book value of ${Rf(d.book)}. ${esc(d.notes || '')}</p>`; }
 async function loadLoan() { const el = $('#vloanb'); if (!navigator.onLine) { el.innerHTML = '<p class="small muted">Needs signal.</p>'; return; }
   const { data, error } = await sb.from('ploan').select('*').order('as_at', { ascending: false });
