@@ -337,7 +337,7 @@ $('#lo').addEventListener('click', e => { const b = e.target.closest('button'); 
 const buildHist = () => { const m = new Map(); ORCH.forEach(o => D.leaf[o].recs.forEach(r => r.a.forEach(([d, rate]) => { const k = d + o + r.sec; if (!m.has(k)) m.set(k, { app_date: d, area: o, type: r.sec, products: [], src: 'sheet' }); m.get(k).products.push({ p: r.p, rate, unit: 'kg or L/ha' }); })));
   const out = [], k2 = new Map(); [...m.values()].forEach(a => { const sig = a.app_date + a.type + JSON.stringify(a.products); if (k2.has(sig)) k2.get(sig).area = 'both'; else { k2.set(sig, a); out.push(a); } }); return out; };
 let HIST = buildHist();
-const allApps = () => [...rows.apps, ...HIST].sort((a, b) => String(b.app_date).localeCompare(String(a.app_date)));
+const allApps = () => { const have = new Set(rows.apps.map(a => a.app_date + a.area + a.type)); return [...rows.apps, ...HIST.filter(h => !have.has(h.app_date + h.area + h.type))].sort((a, b) => String(b.app_date).localeCompare(String(a.app_date))); };
 const appliesTo = (a, t) => a.area === 'both' || a.area === t.o || (a.area === 'blocks' && (a.blocks || []).includes(t.b));
 let fo_ = 'all';
 const ACAT = { G: 'Granular', F: 'Foliar nutrition', L: 'Fertigation', D: 'Disease', I: 'Insects / pests', W: 'Weeds & grass' };
