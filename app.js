@@ -370,7 +370,7 @@ function mkProd(box, v = {}, plan) { const d = document.createElement('div'); d.
   ${plan ? '' : `<label class="pt">In each tank<input name="pt" inputmode="decimal" placeholder="kg or L"></label><p class="calc small"></p>`}${plan ? `<label>Orchard<select name="where"><option value="both">P1 + P2</option><option>P1</option><option>P2</option></select></label><label>Pass<select name="mv"></select></label>` : ''}<p class="warn small" hidden></p>`;
   const q = n => d.querySelector(`[name=${n}]`); q('p').value = v.p || ''; q('rate').value = v.rate || ''; if (v.unit) { if (!UNITS.includes(v.unit)) q('unit').add(new Option(v.unit)); q('unit').value = v.unit; } else q('unit').value = box.closest('.sec').dataset.s === 'N' && box.closest('.sec').querySelector('[name=how]').value === 'G' ? 'kg/ha' : 'L/ha';
   if (plan) { q('where').value = v.where || 'both'; q('mv').onchange = e => movePass(d, e.target.value); }
-  d.querySelector('.x').onclick = () => { d.remove(); passNums(); }; q('p').addEventListener('change', () => sapaRow(d)); if (v.per_tank && q('pt')) q('pt').value = v.per_tank; box.append(d); sapaRow(d); return d; }
+  d.querySelector('.x').onclick = () => { d.remove(); passNums(); }; q('p').addEventListener('change', () => sapaRow(d)); if (v.per_tank && q('pt')) q('pt').value = v.per_tank; if (!plan && v.where && v.where !== 'both') { d.dataset.where = v.where; q('p').insertAdjacentHTML('afterend', `<span class="small muted">${esc(v.where)} only</span>`); } box.append(d); sapaRow(d); return d; }
 function mkSec(host, s, o = {}, plan) { const el = document.createElement('div'); el.className = 'sec s' + s; el.dataset.s = s;
   el.innerHTML = `<div class="sech"><b>${SECS[s]}</b><button type="button" class="x" aria-label="Remove section">×</button></div>
   <label>How<select name="how">${HOW[s].map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>${s !== 'N' ? `<label>Target<input name="target" placeholder="${TGT[s]}"></label>` : ''}<div class="prs"></div><button type="button" class="btn alt sm" data-addp>+ Product</button>`;
@@ -380,7 +380,7 @@ function mkSec(host, s, o = {}, plan) { const el = document.createElement('div')
   host.append(el); (o.products && o.products.length ? o.products : [{}]).forEach(v => mkProd(el.querySelector('.prs'), v, plan)); passNums(); return el; }
 function readSecs(host) { const out = []; host.querySelectorAll('.sec').forEach(el => { const s = el.dataset.s, how = el.querySelector('[name=how]').value, t = el.querySelector('[name=target]');
   el.querySelectorAll('.prod').forEach(r => { const q = n => r.querySelector(`[name=${n}]`); const p = q('p').value.trim(); if (!p) return; const cat = s === 'N' ? how : s;
-    out.push({ p, rate: q('rate').value.trim(), unit: q('unit').value, ...(q('pt') && q('pt').value.trim() ? { per_tank: q('pt').value.trim() } : {}), cat, on: s === 'N' ? onOf(how) : how, target: t ? t.value.trim() : '', ...(q('where') ? { where: q('where').value } : {}) }); }); }); return out; }
+    out.push({ p, rate: q('rate').value.trim(), unit: q('unit').value, ...(q('pt') && q('pt').value.trim() ? { per_tank: q('pt').value.trim() } : {}), cat, on: s === 'N' ? onOf(how) : how, target: t ? t.value.trim() : '', ...(q('where') ? { where: q('where').value } : r.dataset.where ? { where: r.dataset.where } : {}) }); }); }); return out; }
 function fillSecs(host, P, plan) { host.innerHTML = ''; const G = new Map(); (P || []).forEach(p => { const s = secOf(p), how = s === 'N' ? (p.cat || 'F') : (p.on || (s === 'W' ? 'ground' : 'tree')), k = s + '|' + how + '|' + (p.target || ''); if (!G.has(k)) G.set(k, { s, how, target: p.target || '', products: [] }); G.get(k).products.push(p); });
   [...G.values()].sort((a, b) => 'NDIW'.indexOf(a.s) - 'NDIW'.indexOf(b.s)).forEach(g => mkSec(host, g.s, g, plan)); }
 function addSecBar(host, plan) { const b = document.createElement('div'); b.className = 'addsec'; b.innerHTML = Object.entries(SECS).map(([k, n]) => `<button type="button" class="btn alt sm" data-s="${k}">+ ${n.replace(' control', '')}</button>`).join(''); b.onclick = e => { const x = e.target.closest('[data-s]'); if (x) mkSec(host, x.dataset.s, {}, plan); }; host.after(b); }
@@ -400,23 +400,42 @@ const haOf = (where, blocks) => { const H = b => BLK[b] ? BLK[b][0] : 0; const s
   return where === 'P1' ? s([1, 2, 3]) : where === 'P2' ? s([4, 5, 6]) : where === 'blocks' ? s(String(blocks || '').split(/\D+/).map(Number).filter(n => n >= 1 && n <= 6)) : s([1, 2, 3, 4, 5, 6]); };
 const tankL = () => AF.tank.value === 'other' ? rNum(AF.tanko.value) : rNum(AF.tank.value);
 // works out what actually went on, from the amount per tank, number of tanks and hectares
-function rigCheck(p, tank, tanks, ha) { const pt = rNum(p.per_tank), rate = rNum(p.rate), u = p.unit || '', b = rUbase(u); if (pt == null && !(rate && tank && ha)) return '';
+function rigCheck(p, tank, tanks, ha, expT) { const pt = rNum(p.per_tank), rate = rNum(p.rate), u = p.unit || '', b = rUbase(u); if (pt == null && !(rate && tank && ha)) return '';
   if (/\/100 ?L/i.test(u)) { if (pt == null || !tank) return rate && tank ? `Put ${rF1(rate * tank / 100)} ${b} in each tank.` : ''; const c = pt / (tank / 100); return `${rF1(pt)} ${b} per ${tank} L tank = ${rF1(c)} ${u}` + (rate ? rCmp(c, rate) : ''); }
-  if (/\/ha$/i.test(u)) { if (pt == null) return rate && tanks && ha ? `For ${rF1(rate)} ${u} over ${rF1(ha)} ha in ${rF1(tanks)} tanks, put ${rF1(rate * ha / tanks)} ${b} in each tank.` : '';
+  if (/\/ha$/i.test(u)) { if (pt == null) { const T2 = tanks || expT; return rate && T2 && ha ? `Put ${rF1(rate * ha / T2)} ${b} in each tank (${rF1(rate)} ${u} over ${rF1(ha)} ha in ${tanks ? rF1(tanks) : 'about ' + Math.round(T2 * 10) / 10} tanks).` : ''; }
     let t = ''; if (tanks && ha) { const tot = pt * tanks, act = tot / ha; t = `Total ${rF1(tot)} ${b} over ${rF1(ha)} ha = ${rF1(act)} ${u}` + (rate ? rCmp(act, rate) : ''); }
     if (rate && ha) t += `${t ? ' ' : ''}At ${rF1(pt)} ${b} a tank, ${Math.round(rate * ha / pt * 10) / 10} tanks give the planned ${rF1(rate)} ${u}.`; return t; }
   return pt != null && tanks ? `Total ${rF1(pt * tanks)} ${b}.` : ''; }
 const rCmp = (act, rate) => { const d = (act - rate) / rate * 100; return Math.abs(d) <= 10 ? ` ✓ on target (planned ${rF1(rate)})` : ` ⚠ ${Math.round(Math.abs(d))}% ${d < 0 ? 'under' : 'over'} the planned ${rF1(rate)}`; };
-function rigCalc() { const e = AF.equip.value, tk = TANKED(e); $('#tankrow').hidden = !tk; $('#tanko').hidden = AF.tank.value !== 'other'; $$('#secs .pt, #secs .calc').forEach(x => { if (x.hidden !== !tk) x.hidden = !tk; });
-  const tank = tankL(), tanks = rNum(AF.tanks.value), ha = rNum(AF.ha.value); let h = '';
+function rigCalc() { const e = AF.equip.value, tk = TANKED(e); $('#tankrow').hidden = !tk; $('#pwl').hidden = !tk; $('#tanko').hidden = AF.tank.value !== 'other'; $$('#secs .pt, #secs .calc').forEach(x => { if (x.hidden !== !tk) x.hidden = !tk; });
+  const tank = tankL(), tanks = rNum(AF.tanks.value), ha = rNum(AF.ha.value), pw = rNum(AF.pwater.value), expT = tank && ha && pw ? ha * pw / tank : null; let h = '';
+  if (tk && expT && !tanks) h = `At ${rF1(pw)} L/ha over ${rF1(ha)} ha you'll need about <b>${Math.round(expT * 10) / 10} tanks</b> of ${tank} L. Fill in how much of each product goes into a tank, and the tanks sprayed when you finish.`;
   if (tk && tank && tanks) { const w = tank * tanks; h = `Water: ${rF1(tanks)} × ${tank} L = <b>${rF1(w)} L</b>${ha ? ` over ${rF1(ha)} ha = <b>${rF1(w / ha)} L/ha</b>` : ''}.`; }
   if ($('#rigcalc').innerHTML !== h) $('#rigcalc').innerHTML = h;
   $$('#secs .prod').forEach(r => { const c = r.querySelector('.calc'); if (!c) return; const q = n => r.querySelector(`[name=${n}]`); const u = q('unit').value; r.querySelector('.pt').firstChild.textContent = `In each tank (${rUbase(u)})`;
-    const t = tk ? rigCheck({ per_tank: q('pt').value, rate: q('rate').value, unit: u }, tank, tanks, ha) : ''; if (c.textContent !== t) c.textContent = t; const cl = 'calc small' + (/⚠/.test(t) ? ' warnc' : /✓/.test(t) ? ' okc' : ''); if (c.className !== cl) c.className = cl; }); }
+    const t = tk ? (() => { const w = r.dataset.where, h2 = w && AF.where.value === 'both' ? haOf(w) : ha, f = h2 && ha ? h2 / ha : 1; return rigCheck({ per_tank: q('pt').value, rate: q('rate').value, unit: u }, tank, tanks && tanks * f, h2, expT && expT * f) + (f !== 1 ? ` (${w} only: ${rF1(h2)} ha)` : ''); })() : ''; if (c.textContent !== t) c.textContent = t; const cl = 'calc small' + (/⚠/.test(t) ? ' warnc' : /✓/.test(t) ? ' okc' : ''); if (c.className !== cl) c.className = cl; }); }
 const setHa = () => { AF.ha.value = haOf(AF.where.value, AF.blocks.value) || ''; };
 AF.equip.value = store.get('equip', 'bakkie'); AF.tank.value = store.get('tank', '600'); setHa();
 AF.addEventListener('input', rigCalc); AF.addEventListener('change', e => { if (e.target.name === 'where' || e.target.name === 'blocks') setHa(); if (e.target.name === 'equip') store.set('equip', AF.equip.value); if (e.target.name === 'tank') store.set('tank', AF.tank.value); rigCalc(); });
-new MutationObserver(rigCalc).observe($('#secs'), { childList: true, subtree: true }); rigCalc();
+new MutationObserver(rigCalc).observe($('#secs'), { childList: true, subtree: true }); rigCalc(); setTimeout(loadDraft, 0);
+/* the form keeps itself while she sprays, so the tank doses she typed at the start are still there when she enters the tanks at the end */
+const AFF = ['date', 'where', 'blocks', 'equip', 'tank', 'tanko', 'tanks', 'ha', 'pwater', 'water', 'by', 'note'];
+let draftT = null; function saveDraft() { clearTimeout(draftT); draftT = setTimeout(() => { const d = { planItem: AF.dataset.planItem || '', products: readSecs($('#secs')) }; AFF.forEach(k => d[k] = AF[k].value); store.set('afDraft', d); }, 400); }
+function loadDraft() { const d = store.get('afDraft', null); if (!d || !(d.products || []).length) return; AFF.forEach(k => { if (d[k] != null) AF[k].value = d[k]; }); $('#bl').hidden = AF.where.value !== 'blocks'; fillSecs($('#secs'), d.products);
+  if (d.planItem) { AF.dataset.planItem = d.planItem; $('#afpick').value = d.planItem; } $('#afdraft').hidden = false; $('#afdraft').textContent = 'Your unfinished spray is still here. Add the tanks sprayed when you finish, then Save.'; rigCalc(); }
+AF.addEventListener('input', saveDraft); AF.addEventListener('change', saveDraft);
+$('#afclear').onclick = e => { if (!confirmOnce(e.target, 'Tap again to clear')) return; store.set('afDraft', null); delete AF.dataset.planItem; AF.reset(); AF.date.value = today(); $('#afpick').value = ''; $('#afplan').hidden = true; $('#afdraft').hidden = true; fillSecs($('#secs'), []); mkSec($('#secs'), 'N'); AF.equip.value = store.get('equip', 'bakkie'); AF.tank.value = store.get('tank', '600'); setHa(); rigCalc(); };
+const passLabel = (it, pl) => { const P = it.products || []; const k = [...new Set(P.map(p => secOf(p)))].map(x => ({ N: P.some(p => p.cat === 'G') && !P.some(p => p.cat === 'F') ? 'Granular' : 'Fertiliser', D: 'Disease', I: 'Insects', W: 'Weeds' }[x])).join(' + ');
+  return `${pl ? pl.title : 'Plan'} · ${it.seq}: ${k}`; };
+function fillPick() { const sel = $('#afpick'); if (!sel) return; const cur = AF.dataset.planItem || sel.value; const open = rows.plans.filter(p => p.status === 'open');
+  const opts = open.flatMap(pl => rows.plan_items.filter(i => i.plan_id === pl.id && i.status !== 'done').sort((a, b) => a.seq - b.seq).map(i => `<option value="${esc(i.id)}">${esc(passLabel(i, pl))}</option>`));
+  sel.innerHTML = '<option value="">Not from a plan</option>' + opts.join(''); sel.value = cur; if (sel.value !== cur) sel.value = ''; }
+function loadPass(id) { const it = rows.plan_items.find(i => i.id === id), pl = it && rows.plans.find(p => p.id === it.plan_id); const f = AF; if (!it) return;
+  f.reset(); f.date.value = today(); const ws = [...new Set((it.products || []).map(p => p.where || 'both'))]; f.where.value = ws.length === 1 ? ws[0] : 'both'; $('#bl').hidden = true;
+  fillSecs($('#secs'), (it.products || []).map(p => ({ ...p, cat: p.cat || it.cat }))); f.equip.value = (it.products || []).every(p => p.cat === 'G') ? 'spreader' : store.get('equip', 'bakkie'); f.tank.value = store.get('tank', '600'); if (it.water) f.pwater.value = it.water; setHa();
+  f.note.value = `${pl ? pl.title + ', ' : ''}pass ${it.seq}${ws.length > 1 ? ' (' + (it.products || []).map(p => p.p + ': ' + whereName(p.where)).join('; ') + ')' : ''}`;
+  f.dataset.planItem = it.id; fillPick(); $('#afpick').value = it.id; $('#afplan').hidden = false; $('#afplan').textContent = `Spraying pass ${it.seq} of "${pl ? pl.title : 'plan'}". Put in how much of each product goes into a tank, spray, then add the tanks sprayed and Save.`; rigCalc(); saveDraft(); }
+$('#afpick').addEventListener('change', e => { e.stopPropagation(); if (e.target.value) loadPass(e.target.value); else { delete AF.dataset.planItem; $('#afplan').hidden = true; saveDraft(); } });
 function rigOf() { const e = AF.equip.value; return TANKED(e) ? { equip: e, tank_l: tankL(), tanks: rNum(AF.tanks.value), ha: rNum(AF.ha.value) } : { equip: e, ha: rNum(AF.ha.value) }; }
 AF.where.onchange = e => $('#bl').hidden = e.target.value !== 'blocks';
 AF.date.value = today(); $('#rf').date.value = today();
@@ -424,7 +443,7 @@ AF.onsubmit = e => { e.preventDefault(); const f = e.target; const products = re
   const id = uuid(), pi = f.dataset.planItem || null; const tg = [...new Set(products.map(p => p.target).filter(Boolean))].join(', ');
   queue('apps', 'insert', { id, app_date: f.date.value, type: typeOf(products), area: f.where.value, blocks: f.where.value === 'blocks' ? f.blocks.value.split(/\D+/).map(Number).filter(n => n >= 1 && n <= 6) : [], products, rig: rigOf(), water: f.water.value.trim() || (() => { const r = rigOf(); return r.tank_l && r.tanks && r.ha ? rF1(r.tank_l * r.tanks / r.ha) : ''; })(), applied_by: f.by.value.trim(), note: f.note.value.trim(), target: tg, plan_item: pi });
   if (pi) queue('plan_items', 'update', { id: pi, status: 'done', done_app: id, done_at: new Date().toISOString(), done_by: (f.by.value.trim() || (user && user.email) || '') });
-  $('#am').textContent = pi ? 'Saved and ticked off on the plan.' : 'Saved.'; delete f.dataset.planItem; $('#afplan').hidden = true; f.reset(); f.date.value = today(); $('#bl').hidden = true; fillSecs($('#secs'), []); mkSec($('#secs'), 'N'); AF.equip.value = store.get('equip', 'bakkie'); AF.tank.value = store.get('tank', '600'); setHa(); rigCalc(); };
+  store.set('afDraft', null); $('#afdraft').hidden = true; $('#afpick').value = ''; $('#am').textContent = pi ? 'Saved and ticked off on the plan.' : 'Saved.'; delete f.dataset.planItem; $('#afplan').hidden = true; f.reset(); f.date.value = today(); $('#bl').hidden = true; fillSecs($('#secs'), []); mkSec($('#secs'), 'N'); AF.equip.value = store.get('equip', 'bakkie'); AF.tank.value = store.get('tank', '600'); setHa(); rigCalc(); };
 
 /* ---------- plans (fertiliser, disease, insect and weed programmes) ---------- */
 const KINDS = [['G', 'Granular'], ['F', 'Foliar nutrition'], ['L', 'Fertigation'], ['D', 'Disease'], ['I', 'Insects / pests'], ['W', 'Weeds & grass']];
@@ -433,22 +452,29 @@ function drawPlans() { const el = $('#planl'); if (!el) return; const P = [...ro
   if (!P.length) { el.innerHTML = '<p class="muted small">No plans yet. Tap "New plan", or import a Shortlands workbook under Leaf sap to start from its recommendation.</p>'; return; }
   el.innerHTML = P.map(pl => { const I = rows.plan_items.filter(i => i.plan_id === pl.id).sort((a, b) => a.seq - b.seq || String(a.cat).localeCompare(b.cat)); const nd = I.filter(i => i.status === 'done').length; const nxt = I.find(i => i.status !== 'done');
     return `<div class="plan"><h4>${esc(pl.title || 'Plan')}</h4><div class="small muted">${esc(pl.source || '')} · ${esc(pl.plan_date || '')} · ${nd} of ${I.length} passes done${pl.status !== 'open' ? ' · closed' : ''}${pl._pending ? ' · waiting to send' : ''}</div>${pl.note ? `<div class="small" style="margin-top:4px">${esc(pl.note)}</div>` : ''}
-    ${I.map(i => `<div class="pass ${i.status === 'done' ? 'done' : i === nxt ? 'next' : ''}"><b>Pass ${i.seq}</b>${i.status === 'done' ? ' <span class="tag">done</span>' : i === nxt ? ' <span class="tag">next</span>' : ''}
+    ${I.map(i => `<div class="pass ${i.status === 'done' ? 'done' : i === nxt ? 'next' : ''}"><b>Pass ${i.seq}</b>${i.water ? ` <span class="small muted">${esc(i.water)} L water/ha</span>` : ''}${i.status === 'done' ? ' <span class="tag">done</span>' : i === nxt ? ' <span class="tag">next</span>' : ''}
       ${prodLines(i.products, i.cat, true)}
       ${i.status === 'done' ? `<div class="small muted">Done ${esc(String(i.done_at || '').slice(0, 10))}${i.done_by ? ' by ' + esc(i.done_by) : ''}</div>` : `<button class="btn" data-pdo="${esc(i.id)}">Done: log it</button>`}</div>`).join('')}
-    <details class="small"><summary><b>What to order</b></summary>${orderTable(I.flatMap(i => i.products || []).map(p => ({ ...p, cat: p.cat || 'F' })))}</details>
+    <details class="small"><summary><b>What to order</b></summary>${orderTable(pl.rec && pl.rec.length ? pl.rec : sumProds(I.flatMap(i => (i.products || []).map(p => ({ ...p, cat: p.cat || i.cat })))))}</details>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${pl.status === 'open' ? `<button class="btn alt" data-pclose="${esc(pl.id)}">Close plan</button>` : `<button class="btn alt" data-popen="${esc(pl.id)}">Reopen</button>`}<button class="btn alt" data-pdel="${esc(pl.id)}">Delete</button></div></div>`; }).join(''); }
 $('#planl').addEventListener('click', e => { let b;
-  if ((b = e.target.closest('[data-pdo]'))) { const it = rows.plan_items.find(i => i.id === b.dataset.pdo), pl = it && rows.plans.find(p => p.id === it.plan_id); if (!it) return; const f = $('#af');
-    f.reset(); f.date.value = today(); const ws = [...new Set((it.products || []).map(p => p.where || 'both'))]; f.where.value = ws.length === 1 ? ws[0] : 'both'; $('#bl').hidden = true;
-    fillSecs($('#secs'), (it.products || []).map(p => ({ ...p, cat: p.cat || it.cat }))); AF.equip.value = store.get('equip', 'bakkie'); AF.tank.value = store.get('tank', '600'); setHa(); rigCalc(); f.note.value = `${pl ? pl.title + ', ' : ''}pass ${it.seq}${ws.length > 1 ? ' (' + (it.products || []).map(p => p.p + ': ' + whereName(p.where)).join('; ') + ')' : ''}`;
-    f.dataset.planItem = it.id; $('#afplan').hidden = false; $('#afplan').textContent = `Logging pass ${it.seq} of "${pl ? pl.title : 'plan'}". Change anything that was done differently, then Save.`; f.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if ((b = e.target.closest('[data-pdo]'))) { loadPass(b.dataset.pdo); AF.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if ((b = e.target.closest('[data-pclose]'))) { queue('plans', 'update', { id: b.dataset.pclose, status: 'closed' }); return; }
   if ((b = e.target.closest('[data-popen]'))) { queue('plans', 'update', { id: b.dataset.popen, status: 'open' }); return; }
   if ((b = e.target.closest('[data-pdel]')) && confirmOnce(b, 'Tap again to delete')) { const id = b.dataset.pdel; rows.plan_items.filter(i => i.plan_id === id).forEach(i => queue('plan_items', 'delete', { id: i.id })); queue('plans', 'delete', { id }); } });
 // plan editor: passes, each a tank mix (or spreading) built from the same sections
-function mkPass(P) { const host = $('#pep'); const c = document.createElement('div'); c.className = 'pcard'; c.innerHTML = `<div class="sech"><b class="pn">Pass</b><button type="button" class="x" aria-label="Remove pass">×</button></div><div class="secs"></div>`;
-  c.querySelector('.sech .x').onclick = () => { c.remove(); passNums(); }; host.append(c); const sx = c.querySelector('.secs'); addSecBar(sx, true); if (P) fillSecs(sx, P, true); passNums(); return c; }
+function mkPass(P, water) { const host = $('#pep'); const c = document.createElement('div'); c.className = 'pcard'; c.innerHTML = `<div class="sech"><b class="pn">Pass</b><button type="button" class="x" aria-label="Remove pass">×</button></div><div class="cols"><label>Water (L/ha)<input name="pw" inputmode="decimal" value="300"></label><label>Split evenly into<select name="split"><option value="">…</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label></div><div class="secs"></div>`;
+  c.querySelector('[name=split]').onchange = e => { const n = +e.target.value; e.target.value = ''; if (n > 1) splitPass(c, n); };
+  c.querySelector('.sech .x').onclick = () => { c.remove(); passNums(); }; host.append(c); const sx = c.querySelector('.secs'); addSecBar(sx, true); if (P) fillSecs(sx, P, true); if (water) c.querySelector('[name=pw]').value = water; else if (P && P.length && P.every(p => p.cat === 'G')) c.querySelector('[name=pw]').value = ''; passNums(); return c; }
+function splitPass(c, n) { const P = readSecs(c.querySelector('.secs')); if (!P.length) return; const d = P.map(p => ({ ...p, rate: (() => { const r = rNum(p.rate); return r == null ? p.rate : String(Math.round(r / n * 1000) / 1000); })() }));
+  const w = c.querySelector('[name=pw]').value; fillSecs(c.querySelector('.secs'), d, true); let after = c; for (let i = 1; i < n; i++) { const x = mkPass(d, w); after.after(x); after = x; } passNums(); recCheck(); }
+// does what's planned across all passes add up to what Shortlands recommended?
+let PLAN_REC = null; const nm = s => normP(s);
+function recCheck() { const el = $('#pecheck'); if (!el) return; if (!PLAN_REC || !PLAN_REC.length) { el.innerHTML = ''; return; } const all = $$('#pep .pcard').flatMap(c => readSecs(c.querySelector('.secs')));
+  const tot = (name, where) => all.filter(p => nm(p.p) === nm(name) && (p.where || 'both') === (where || 'both')).reduce((a, p) => a + (rNum(p.rate) || 0), 0);
+  el.innerHTML = `<h4 style="margin:10px 0 4px">Check against Shortlands</h4><div class="scroll"><table class="tbl"><thead><tr><th>Product</th><th>Shortlands</th><th>Planned</th></tr></thead><tbody>${PLAN_REC.map(r => { const want = rNum(r.rate) || 0, got = Math.round(tot(r.p, r.where) * 1000) / 1000, d = got - want, ok = Math.abs(d) <= want * 0.02;
+    return `<tr><td><b>${esc(r.p)}</b>${r.where && r.where !== 'both' ? `<div class="small muted">${esc(r.where)} only</div>` : ''}</td><td>${esc(r.rate)} ${esc(r.unit)}</td><td class="${ok ? 'okc' : 'warnc'}">${rF1(got)} ${esc(r.unit)} ${ok ? '✓' : d < 0 ? `⚠ ${rF1(-d)} still to plan` : `⚠ ${rF1(d)} too much`}</td></tr>`; }).join('')}</tbody></table></div>`; }
+$('#pep').addEventListener('input', recCheck); $('#pep').addEventListener('change', () => setTimeout(recCheck, 0)); new MutationObserver(() => setTimeout(recCheck, 0)).observe($('#pep'), { childList: true });
 function passNums() { const C = $$('#pep .pcard'); C.forEach((c, i) => { c.querySelector('.pn').textContent = `Pass ${i + 1}`; c.dataset.n = i + 1; });
   $$('#pep .prod [name=mv]').forEach(sel => { const me = sel.closest('.pcard').dataset.n; sel.innerHTML = C.map((c, i) => `<option value="${i + 1}">${i + 1}</option>`).join('') + '<option value="new">New pass</option>'; sel.value = me; }); }
 function movePass(row, to) { const fromSec = row.closest('.sec'); let card = to === 'new' ? mkPass() : $$('#pep .pcard')[+to - 1]; if (!card) return;
@@ -456,14 +482,14 @@ function movePass(row, to) { const fromSec = row.closest('.sec'); let card = to 
   let sec = [...card.querySelectorAll('.sec')].find(x => x.dataset.s === s && x.querySelector('[name=how]').value === how && (x.querySelector('[name=target]')?.value || '') === tg);
   if (!sec) { sec = mkSec(card.querySelector('.secs'), s, { how, target: tg, products: [] }, true); sec.querySelector('.prod').remove(); }
   sec.querySelector('.prs').append(row); if (!fromSec.querySelector('.prod')) fromSec.remove(); passNums(); }
-function openPlan(pre) { const f = $('#pef'); f.reset(); f.date.value = today(); $('#pep').innerHTML = ''; $('#pem').textContent = ''; if (pre) { f.title.value = pre.title || ''; if (pre.source) f.source.value = pre.source; }
+function openPlan(pre) { PLAN_REC = pre && pre.rec ? pre.rec : null; const f = $('#pef'); f.reset(); f.date.value = today(); $('#pep').innerHTML = ''; $('#pem').textContent = ''; if (pre) { f.title.value = pre.title || ''; if (pre.source) f.source.value = pre.source; }
   (pre && pre.passes ? pre.passes : [null]).forEach(P => { const c = mkPass(P); if (!P) mkSec(c.querySelector('.secs'), 'N', {}, true); });
-  $('#pedit').hidden = false; show('feed'); setTimeout(() => $('#pedit').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
+  recCheck(); $('#pedit').hidden = false; show('feed'); setTimeout(() => $('#pedit').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
 $('#newplan').onclick = () => openPlan(); $('#peadd').onclick = () => { const c = mkPass(); mkSec(c.querySelector('.secs'), 'N', {}, true); }; $('#pecancel').onclick = () => { $('#pedit').hidden = true; };
-$('#pef').onsubmit = e => { e.preventDefault(); const f = e.target; const passes = $$('#pep .pcard').map(c => readSecs(c.querySelector('.secs'))).filter(P => P.length);
+$('#pef').onsubmit = e => { e.preventDefault(); const f = e.target; const passes = $$('#pep .pcard').map(c => Object.assign(readSecs(c.querySelector('.secs')), { water: rNum(c.querySelector('[name=pw]').value) })).filter(P => P.length);
   if (!passes.length) { $('#pem').textContent = 'Add at least one product.'; return; }
-  const id = uuid(); queue('plans', 'insert', { id, title: f.title.value.trim(), source: f.source.value, plan_date: f.date.value, note: f.note.value.trim(), status: 'open' });
-  passes.forEach((P, i) => queue('plan_items', 'insert', { id: uuid(), plan_id: id, seq: i + 1, cat: typeOf(P), products: P, status: 'planned' }));
+  const id = uuid(); queue('plans', 'insert', { id, title: f.title.value.trim(), source: f.source.value, plan_date: f.date.value, note: f.note.value.trim(), status: 'open', ...(PLAN_REC ? { rec: PLAN_REC } : {}) });
+  passes.forEach((P, i) => queue('plan_items', 'insert', { id: uuid(), plan_id: id, seq: i + 1, cat: typeOf(P), products: [...P], status: 'planned', ...(P.water ? { water: P.water } : {}) }));
   $('#pedit').hidden = true; $('#plans').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 /* ---------- SAPA list check ---------- */
@@ -494,6 +520,7 @@ function sapaRow(d) { const w = d.querySelector('p.warn,p.ok'); if (!w) return; 
 // Totals two ways: by the actual number of trees, and by area assuming the whole farm is 29 ha (a little spare over the 28.1 ha planted).
 const FARM_HA = 29;
 const treesIn = o => T.filter(t => t.o === o).length;
+function sumProds(P) { const m = new Map(); P.forEach(p => { const k = normP(p.p) + '|' + (p.where || 'both') + '|' + (p.unit || ''); const r = rNum(p.rate); if (!m.has(k)) m.set(k, { ...p, rate: r == null ? p.rate : 0 }); const e = m.get(k); if (r != null && typeof e.rate === 'number') e.rate = Math.round((e.rate + r) * 1000) / 1000; }); return [...m.values()].map(p => ({ ...p, rate: String(p.rate) })); }
 function orderRows(P, water) { water = water || 300; const plantedAll = haOf('both');
   return (P || []).filter(p => p.p).map(p => { const os = !p.where || p.where === 'both' ? ['P1', 'P2'] : [p.where]; const trees = os.reduce((a, o) => a + treesIn(o), 0), planted = os.reduce((a, o) => a + haOf(o), 0), area = FARM_HA * planted / plantedAll;
     const rate = rNum(p.rate), u = p.unit || 'kg/ha'; let b = uBaseO(u), k = /^(g|mL)$/i.test(b) ? 1 / 1000 : 1; const big = /^g$/i.test(b) ? 'kg' : /^mL$/i.test(b) ? 'L' : b;
@@ -548,8 +575,8 @@ async function saveLeafImport(plan) { const r = LIMP; if (!r) return; const m = 
   } catch (err) { m.textContent = 'Not saved: ' + (err.message || err) + (/relation|does not exist/.test(err.message || '') ? ' (run sprays.sql in Supabase first)' : ''); return; }
   m.textContent = 'Saved. The graphs now include these results.'; await loadLeafImports(); drawLeaf();
   if (plan) { const rows2 = latestRec(r);
-    const rd = rows2.date; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', passes: [rows2.filter(x => x.cat === 'G'), rows2.filter(x => x.cat !== 'G')].filter(P => P.length) });
-    $('#pem').textContent = 'Granular is pass 1 and all the foliar products are in pass 2. Use each product\'s "Pass" box to move it into pass 3, 4… in spraying order. You can also add disease, insect or weed products to any pass, then Save plan.'; } }
+    const rd = rows2.date; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', rec: rows2.map(x => ({ p: x.p, rate: x.rate, unit: x.unit, cat: x.cat, where: x.where })), passes: [rows2.filter(x => x.cat === 'G'), rows2.filter(x => x.cat !== 'G')].filter(P => P.length) });
+    $('#pem').textContent = 'Granular is pass 1 and all the foliar products are in pass 2. To spread the granular over several applications, use "Split evenly into" on pass 1. Use each product\'s "Pass" box to move it into pass 3, 4… in spraying order. You can also add disease, insect or weed products to any pass, then Save plan.'; } }
 
 /* ---------- rain ---------- */
 const WX = { lat: -28.6337, lon: 29.0010, fc: null, hist: null, src: 'model', per: 'cal', yrs: null, day: null, busy: false };
@@ -737,8 +764,8 @@ $('#vdf').onsubmit = async e => { e.preventDefault(); if (Date.now() > V.until) 
   V.docs.unshift(r2.data); drawPdocs(); $('#vdmsg').textContent = 'Uploaded.'; f.reset(); };
 
 /* ---------- redraw ---------- */
-function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') drawPlans(); }
-function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); drawPlans(); panel(); }
+function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } }
+function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); drawPlans(); fillPick(); panel(); }
 drawFeed(); drawRain(); drawDocs();
 
 /* ---------- routing ---------- */

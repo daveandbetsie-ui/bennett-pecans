@@ -41,3 +41,6 @@ end $do$;
 
 -- Sprayer, tank size, number of tanks and hectares for each application
 alter table public.apps add column if not exists rig jsonb;
+-- Shortlands recommendation kept with the plan, and planned water per pass
+alter table public.plans add column if not exists rec jsonb;
+alter table public.plan_items add column if not exists water numeric;

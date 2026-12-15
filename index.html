@@ -121,24 +121,27 @@
       <p class="small muted">Each pass is one tank mix or one spreading, done in order. A pass can combine fertiliser, disease, insect and weed products, each in its own section.</p>
       <div id="pep"></div>
       <button type="button" class="btn alt" id="peadd">+ Add a pass</button>
+      <div id="pecheck"></div>
       <label>Notes for the foreman<textarea name="note" rows="2"></textarea></label>
       <div class="cols"><button class="btn" type="submit">Save plan</button><button class="btn alt" type="button" id="pecancel">Cancel</button></div>
       <p class="small" id="pem" role="status"></p>
     </form></div>
   <div class="panel"><h3>Log an application</h3><p class="small panel" id="afplan" hidden></p>
   <form class="f" id="af">
+    <label>Which spray is this?<select id="afpick"><option value="">Not from a plan</option></select></label>
+    <p class="small ok" id="afdraft" hidden></p>
     <div class="cols"><label>Date<input type="date" name="date" required></label>
     <label>Where<select name="where"><option value="both">P1 and P2</option><option value="P1">P1 only</option><option value="P2">P2 only</option><option value="blocks">Selected blocks</option></select></label></div>
     <label id="bl" hidden>Blocks (e.g. 1,2)<input name="blocks" inputmode="numeric"></label>
     <div class="rig"><label>Sprayer / equipment<select name="equip"><option value="bakkie">Bakkie Sakkie</option><option value="trailer">Trailer Pressure Sprayer</option><option value="spreader">Fertiliser spreader</option><option value="hand">By hand</option><option value="irrigation">Through the irrigation</option></select></label>
       <div class="cols" id="tankrow"><label>Tank size<select name="tank"><option value="400">400 L</option><option value="500">500 L</option><option value="600">600 L</option><option value="1000">1000 L</option><option value="2000">2000 L</option><option value="other">Other</option></select></label><label id="tanko" hidden>Litres<input name="tanko" inputmode="numeric"></label><label>Tanks sprayed<input name="tanks" inputmode="decimal" placeholder="e.g. 14"></label></div>
-      <label>Hectares covered<input name="ha" inputmode="decimal"></label>
+      <div class="cols"><label>Hectares covered<input name="ha" inputmode="decimal"></label><label id="pwl">Planned water (L/ha)<input name="pwater" inputmode="decimal" value="300"></label></div>
       <div id="rigcalc" class="small"></div></div>
     <p class="small muted" style="margin:0">One application = one tank mix or one spreading. Add a section for each kind of product going on together.</p>
     <div id="secs"></div>
     <div class="cols"><label>Water (L/ha)<input name="water" inputmode="decimal"></label><label>Applied by<input name="by"></label></div>
     <label>Notes<textarea name="note" rows="2"></textarea></label>
-    <button class="btn" type="submit">Save application</button><p class="small" id="am" role="status"></p>
+    <button class="btn" type="submit">Save application</button><button class="btn alt" type="button" id="afclear" style="margin-top:6px">Clear form</button><p class="small" id="am" role="status"></p>
   </form></div>
   <p class="small muted" id="sapast"></p>
   <h3>History</h3><p class="muted small">Programme sheet Feb 2022 – Oct 2026, plus anything logged here.</p>
