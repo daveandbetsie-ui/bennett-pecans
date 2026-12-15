@@ -36,7 +36,7 @@
     <button data-v="leaf">Leaf sap</button>
     <button data-v="soil">Soil</button>
     <button data-v="feed">Sprays &amp; fert.</button>
-    <button data-v="rain">Rain</button>
+    <button data-v="rain">Rainfall</button>
     <button data-v="files">Documents</button>
     <button data-v="probes">Probes</button>
     <button data-v="blocks">Irrigation</button>
@@ -121,10 +121,28 @@
 </div></section>
 
 <section class="view" id="rain"><div class="wrap">
-  <h2>Rainfall</h2><p class="muted small">Season runs July to June.</p>
-  <div class="kpis"><div><div class="big" id="rs">–</div><div class="muted small">mm this season</div></div><div><div class="big" id="rm">–</div><div class="muted small">mm this month</div></div></div>
+  <h2>Rainfall</h2>
+  <p class="small muted" id="rstat">Loading forecast…</p>
+  <div class="panel rnext" id="rnext"><span class="small muted">Next rain</span><b id="rnx">–</b><span class="small" id="rnx2"></span></div>
+
+  <h3>Next 7 days</h3>
+  <div class="rdays" id="rfc"></div>
+  <div class="panel" id="rhr" hidden><b id="rhrt"></b><div class="hrs" id="rhrs"></div></div>
+
+  <h3>Last 7 days</h3>
+  <div class="rdays" id="rpast"></div>
+
+  <h3>Month by month</h3>
+  <div class="seg" id="rsrc" role="group" aria-label="Rain source"><button data-s="gauge" aria-pressed="false">Farm gauge</button><button data-s="model" aria-pressed="true">Weather model</button></div>
+  <div class="seg" id="rper" role="group" aria-label="Year type"><button data-p="cal" aria-pressed="true">Jan–Dec</button><button data-p="season" aria-pressed="false">Season Jul–Jun</button></div>
+  <div class="kpis"><div><div class="big" id="rs">–</div><div class="muted small" id="rsl">mm this year</div></div><div><div class="big" id="rm">–</div><div class="muted small">mm this month</div></div></div>
+  <div class="ryears" id="ryrs"></div>
+  <div class="rchart" id="rch"></div>
+  <div class="scroll"><table class="tbl" id="rtab"></table></div>
+  <p class="small muted">"Weather model" is rainfall for the orchard's position from Open-Meteo (a weather model blended with stations and satellite), going back to 2016. It is close but not exact. "Farm gauge" is the rain you record below, and IrriCheck's gauge once they add it to their feed. The hourly forecast is also from Open-Meteo; IrriCheck's own daily forecast is shown beside it.</p>
+
+  <h3>Record rain</h3>
   <div class="panel"><form class="f" id="rf"><div class="cols"><label>Date<input type="date" name="date" required></label><label>Millimetres<input name="mm" inputmode="decimal" required></label></div><label>Gauge / note<input name="note"></label><button class="btn">Save rain</button><p class="small" id="rmsg" role="status"></p></form></div>
-  <div class="bars" id="rb"></div>
   <div class="scroll"><table class="tbl" id="rl"><thead><tr><th>Date</th><th>mm</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>
 </div></section>
 

@@ -136,7 +136,7 @@ $('#out').onclick = async () => { if (outbox.length && !confirmOnce($('#out'), '
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') drawLeaf(); if (v === 'probes') loadProbes(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') drawLeaf(); if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
@@ -231,7 +231,7 @@ function pCard(p, withBtn) { const r = pBlock(p.block), t = PR.snap && PR.snap.t
 function drawProbes() {
   $('#pl').innerHTML = (D.probes || []).map(p => `<div class="ev"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><span class="d">Block ${p.block}</span> <span class="tag">${p.block <= 3 ? 'P1' : 'P2'}</span><div class="small muted">Probe ${esc(p.serial)} · nearest tree ${esc(p.near)}</div></div><button class="btn alt" data-pb="${p.block}">Show on map</button></div>${pCard(p)}</div>`).join('');
   const days = pDays(), r1 = PR.snap && PR.snap.recommendation ? Object.values(PR.snap.recommendation).find(x => x.forecast) : null;
-  $('#pfc').hidden = !r1; if (r1) $('#pfcl').innerHTML = days.map(k => { const f = r1.forecast[k]; return `<div><b>${esc(k)}</b>${esc(f.minTemp)}–${esc(f.maxTemp)}°<br>${esc(String(f.rain).replace(/[^\d.,a-z ]/gi, '').trim())}<br><span class="muted">${esc(f.wind)}</span></div>`; }).join('');
+  $('#pfc').hidden = !r1; if (r1) $('#pfcl').innerHTML = days.map(k => { const f = r1.forecast[k]; return `<div><b>${esc(k)}</b>${esc(f.minTemp)}–${esc(f.maxTemp)}°<br>${esc(((String(f.rain).match(/([\d.]+)\s*mm/) || [])[1] || '0') + ' mm')}<br><span class="muted">${esc(f.wind)}</span></div>`; }).join('');
   $('#pstat').textContent = PR.at ? `Updated from IrriCheck ${new Date(PR.at).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : (navigator.onLine ? 'No readings yet. The IrriCheck link may not be set up in Supabase (run probes.sql).' : 'Offline: showing the last readings this phone saw.');
   if (sel === null && $('#tp').dataset.probe) { const p = D.probes.find(x => x.block === +$('#tp').dataset.probe); if (p) probePanel(p); } }
 async function loadProbes(force) { if (PR.busy) return; const c = store.get('probes', null); if (c && !PR.snap) { PR.snap = c.data; PR.at = c.at; drawProbes(); }
@@ -337,12 +337,70 @@ $('#af').onsubmit = e => { e.preventDefault(); const f = e.target; const product
   $('#am').textContent = 'Saved.'; f.reset(); f.date.value = today(); $('#pr').innerHTML = ''; prodRow(); $('#bl').hidden = true; };
 
 /* ---------- rain ---------- */
-function drawRain() { const now = new Date(), y0 = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1, ss = `${y0}-07-01`, ms = today().slice(0, 7);
+const WX = { lat: -28.6337, lon: 29.0010, fc: null, hist: null, src: 'model', per: 'cal', yrs: null, day: null, busy: false };
+const ymd = d => d.toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' });
+const addD = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const dayLbl = s => new Date(s + 'T12:00:00').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' });
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const YC = ['#00727a', '#7abdd4', '#f2a900', '#2f6db5', '#c8412b', '#4f7a28', '#8a5a2b', '#009cab', '#6d4c9f', '#555'];
+async function loadWeather() { if (WX.busy) return; WX.busy = true;
+  const fc = store.get('om_fc', null), hi = store.get('om_hist', null); if (fc) WX.fc = fc; if (hi) WX.hist = hi; drawRain();
+  if (navigator.onLine) { try {
+    if (!fc || Date.now() - fc.at > 60 * 60e3) {
+      const u = `https://api.open-meteo.com/v1/forecast?latitude=${WX.lat}&longitude=${WX.lon}&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&timezone=Africa%2FJohannesburg&past_days=7&forecast_days=8`;
+      const j = await (await fetch(u)).json(); if (j && j.daily) { WX.fc = { at: Date.now(), daily: j.daily, hourly: j.hourly }; store.set('om_fc', WX.fc); } }
+    const t = today(); if (!hi || hi.upd !== t) { const h = hi && hi.d ? hi : { d: {} }; const ks = Object.keys(h.d).sort(); const from = ks.length ? addD(ks[ks.length - 1], -10) : '2016-01-01', to = addD(t, -1);
+      const j = await (await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${WX.lat}&longitude=${WX.lon}&start_date=${from}&end_date=${to}&daily=precipitation_sum&timezone=Africa%2FJohannesburg`)).json();
+      if (j && j.daily) { j.daily.time.forEach((d, i) => { const v = j.daily.precipitation_sum[i]; if (v != null) h.d[d] = v; }); h.upd = t; WX.hist = h; store.set('om_hist', h); } }
+  } catch (e) { } }
+  WX.busy = false; drawRain(); }
+function modelDay(d) { const f = WX.fc && WX.fc.daily; if (f) { const i = f.time.indexOf(d); if (i >= 0 && d < today() && f.precipitation_sum[i] != null && !(WX.hist && WX.hist.d && d in WX.hist.d)) return f.precipitation_sum[i]; } return WX.hist && WX.hist.d ? WX.hist.d[d] : undefined; }
+function gaugeMap() { const m = {}; rows.rain.forEach(r => { m[r.rain_date] = (m[r.rain_date] || 0) + (+r.mm || 0); }); return m; }
+function icForecast() { const sn = PR.snap || (store.get('probes', null) || {}).data; const r = sn && sn.recommendation ? Object.values(sn.recommendation).find(x => x.forecast) : null; const m = {};
+  if (r) Object.entries(r.forecast).forEach(([k, f]) => { const mm = parseFloat((String(f.rain).match(/([\d.]+)\s*mm/) || [])[1]); m[k] = isFinite(mm) ? mm : null; }); return m; }
+function drawRain() { const t = today(), F = WX.fc, ic = icForecast(), G = gaugeMap();
+  $('#rstat').textContent = F ? `Forecast from Open-Meteo, updated ${new Date(F.at).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}.` : (navigator.onLine ? 'Loading forecast…' : 'Offline: no forecast saved on this phone yet.');
+  // next rain
+  if (F && F.hourly) { const H = F.hourly, nowH = new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Johannesburg' }).slice(0, 13).replace(' ', 'T');
+    const i = H.time.findIndex((h, k) => h.slice(0, 13) >= nowH && H.precipitation[k] >= 0.2);
+    if (i < 0) { $('#rnx').textContent = 'None expected in the next 7 days'; $('#rnx2').textContent = ''; }
+    else { const d = H.time[i].slice(0, 10), j = F.daily.time.indexOf(d), tot = j >= 0 ? F.daily.precipitation_sum[j] : null, pr = j >= 0 ? F.daily.precipitation_probability_max[j] : null;
+      $('#rnx').textContent = `${dayLbl(d)}, from about ${H.time[i].slice(11, 16)}`; $('#rnx2').textContent = `${tot != null ? tot.toFixed(1) + ' mm forecast that day' : ''}${pr != null ? ` · ${pr}% chance` : ''}`; } }
+  // next 7 days
+  if (F && F.daily) { const D = F.daily, days = D.time.filter(d => d >= t).slice(0, 7);
+    $('#rfc').innerHTML = days.map(d => { const i = D.time.indexOf(d), mm = D.precipitation_sum[i] || 0, pr = D.precipitation_probability_max[i], icv = ic[new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }).replace(',', '')];
+      return `<button data-rday="${d}" aria-pressed="${WX.day === d}" class="${mm >= 1 ? 'wet' : ''}">${esc(dayLbl(d).split(' ').slice(0, 2).join(' '))}<b>${mm.toFixed(1)}</b>mm${pr != null ? `<br>${pr}%` : ''}${icv != null ? `<br><span class="muted">IrriCheck ${icv}</span>` : ''}</button>`; }).join('');
+    drawHours(); } else $('#rfc').innerHTML = '';
+  // last 7 days
+  const past = [...Array(7)].map((_, k) => addD(t, k - 7));
+  $('#rpast').innerHTML = past.map(d => { const g = G[d], m = modelDay(d), v = g != null ? g : m; return `<div class="${v >= 1 ? 'wet' : ''}">${esc(dayLbl(d).split(' ').slice(0, 2).join(' '))}<b>${v == null ? '–' : (+v).toFixed(1)}</b>mm<br><span class="muted">${g != null ? 'gauge' : (m != null ? 'model' : '')}</span></div>`; }).join('');
+  drawMonths();
   const R = [...rows.rain].sort((a, b) => String(b.rain_date).localeCompare(String(a.rain_date)));
-  $('#rs').textContent = R.filter(r => r.rain_date >= ss).reduce((s, r) => s + (+r.mm || 0), 0).toFixed(0); $('#rm').textContent = R.filter(r => String(r.rain_date).startsWith(ms)).reduce((s, r) => s + (+r.mm || 0), 0).toFixed(0);
-  const mo = new Map(); R.forEach(r => { const k = String(r.rain_date).slice(0, 7); mo.set(k, (mo.get(k) || 0) + (+r.mm || 0)); }); const ks = [...mo.keys()].sort().slice(-18); const mx = Math.max(1, ...ks.map(k => mo.get(k)));
-  $('#rb').innerHTML = ks.length ? ks.map(k => `<div class="bar"><div>${k}</div><div><span style="width:${mo.get(k) / mx * 100}%"></span></div><div>${mo.get(k).toFixed(0)} mm</div></div>`).join('') : '<p class="muted">No rain logged yet.</p>';
-  $('#rl tbody').innerHTML = R.slice(0, 60).map(r => `<tr><td>${esc(r.rain_date)}</td><td>${esc(r.mm)}</td><td>${esc(r.note || '')}</td><td><button class="x" data-rd="${esc(r.rain_date)}" aria-label="Delete">×</button></td></tr>`).join(''); }
+  $('#rl tbody').innerHTML = R.length ? R.slice(0, 60).map(r => `<tr><td>${esc(r.rain_date)}</td><td>${esc(r.mm)}</td><td>${esc(r.note || '')}</td><td><button class="x" data-rd="${esc(r.rain_date)}" aria-label="Delete">×</button></td></tr>`).join('') : '<tr><td colspan="4" class="muted">No gauge readings recorded yet.</td></tr>'; }
+function drawHours() { const F = WX.fc; if (!WX.day || !F || !F.hourly) { $('#rhr').hidden = true; return; } const H = F.hourly, idx = H.time.map((h, i) => h.startsWith(WX.day) ? i : -1).filter(i => i >= 0);
+  const mx = Math.max(1, ...idx.map(i => H.precipitation[i] || 0)); $('#rhr').hidden = false;
+  const wet = idx.filter(i => H.precipitation[i] >= 0.1).map(i => `${H.time[i].slice(11, 16)} ${H.precipitation[i]} mm`);
+  $('#rhrt').textContent = `${dayLbl(WX.day)}, hour by hour${wet.length ? '' : ': no rain forecast'}`;
+  $('#rhrs').innerHTML = idx.map(i => `<div title="${H.time[i].slice(11, 16)}: ${H.precipitation[i]} mm, ${H.precipitation_probability[i]}%"><span>${H.precipitation[i] >= 0.1 ? H.precipitation[i] : ''}</span><i style="height:${(H.precipitation[i] || 0) / mx * 80}px"></i>${+H.time[i].slice(11, 13) % 3 === 0 ? H.time[i].slice(11, 13) : ''}</div>`).join('') + (wet.length ? `<p class="small" style="flex:1 0 100%">${esc(wet.join(' · '))}</p>` : ''); }
+$('#rfc').addEventListener('click', e => { const b = e.target.closest('[data-rday]'); if (!b) return; WX.day = WX.day === b.dataset.rday ? null : b.dataset.rday; drawRain(); });
+function series() { if (WX.src === 'gauge') return gaugeMap(); const m = Object.assign({}, WX.hist ? WX.hist.d : {}); const f = WX.fc && WX.fc.daily; if (f) f.time.forEach((d, i) => { if (d < today() && !(d in m) && f.precipitation_sum[i] != null) m[d] = f.precipitation_sum[i]; }); return m; }
+function drawMonths() { const S = series(), season = WX.per === 'season', yk = d => { const y = +d.slice(0, 4), mo = +d.slice(5, 7); return season ? (mo >= 7 ? y : y - 1) : y; };
+  const mi = d => { const mo = +d.slice(5, 7) - 1; return season ? (mo + 6) % 12 : mo; }, ord = season ? [6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5] : [...Array(12).keys()];
+  const T = {}; Object.entries(S).forEach(([d, v]) => { if (v == null) return; const y = yk(d); (T[y] = T[y] || Array(12).fill(null)); T[y][mi(d)] = (T[y][mi(d)] || 0) + (+v); });
+  const ys = Object.keys(T).map(Number).sort((a, b) => b - a), lbl = y => season ? `${y}/${String(y + 1).slice(2)}` : String(y), t = today(), cy = yk(t);
+  $('#rsl').textContent = season ? 'mm this season' : 'mm this year';
+  $('#rs').textContent = T[cy] ? T[cy].reduce((a, v) => a + (v || 0), 0).toFixed(0) : '–'; $('#rm').textContent = T[cy] && T[cy][mi(t)] != null ? T[cy][mi(t)].toFixed(0) : '–';
+  if (!ys.length) { $('#ryrs').innerHTML = ''; $('#rch').innerHTML = `<p class="muted">${WX.src === 'gauge' ? 'No gauge readings recorded yet.' : 'Loading rainfall history…'}</p>`; $('#rtab').innerHTML = ''; return; }
+  if (!WX.yrs || !WX.yrs.some(y => T[y])) WX.yrs = ys.slice(0, 3); const sel = WX.yrs.filter(y => T[y]).sort((a, b) => b - a), col = y => YC[ys.indexOf(y) % YC.length];
+  $('#ryrs').innerHTML = ys.map(y => `<label><input type="checkbox" data-ry="${y}" ${sel.includes(y) ? 'checked' : ''}><i style="background:${col(y)}"></i>${lbl(y)}</label>`).join('');
+  const W = 360, Hh = 180, pl = 30, pb = 18, mx = Math.max(10, ...sel.flatMap(y => T[y].map(v => v || 0))), gw = (W - pl) / 12, bw = Math.max(2, (gw - 4) / Math.max(1, sel.length));
+  let g = ''; [0, .5, 1].forEach(f => { const yv = Hh - pb - f * (Hh - pb - 8); g += `<line x1="${pl}" x2="${W}" y1="${yv}" y2="${yv}" stroke="currentColor" opacity=".15"/><text x="${pl - 4}" y="${yv + 3}" text-anchor="end">${Math.round(f * mx)}</text>`; });
+  ord.forEach((m, k) => { const x0 = pl + k * gw + 2; sel.forEach((y, j) => { const v = T[y][k] || 0, h = v / mx * (Hh - pb - 8); g += `<rect x="${x0 + j * bw}" y="${Hh - pb - h}" width="${bw - 1}" height="${h}" fill="${col(y)}"><title>${lbl(y)} ${MON[m]}: ${v.toFixed(0)} mm</title></rect>`; }); g += `<text x="${x0 + gw / 2 - 2}" y="${Hh - 4}" text-anchor="middle">${MON[m]}</text>`; });
+  $('#rch').innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Monthly rainfall by year">${g}</svg>`;
+  $('#rtab').innerHTML = `<thead><tr><th>Month</th>${sel.map(y => `<th>${lbl(y)}</th>`).join('')}</tr></thead><tbody>${ord.map((m, k) => `<tr><td>${MON[m]}</td>${sel.map(y => `<td>${T[y][k] == null ? '–' : T[y][k].toFixed(0)}</td>`).join('')}</tr>`).join('')}<tr><td><b>Total</b></td>${sel.map(y => `<td><b>${T[y].reduce((a, v) => a + (v || 0), 0).toFixed(0)}</b></td>`).join('')}</tr></tbody>`; }
+$('#ryrs').addEventListener('change', e => { const c = e.target.closest('[data-ry]'); if (!c) return; const y = +c.dataset.ry; WX.yrs = c.checked ? [...new Set([...(WX.yrs || []), y])] : (WX.yrs || []).filter(x => x !== y); drawMonths(); });
+$('#rsrc').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; WX.src = b.dataset.s; WX.yrs = null; $$('#rsrc button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawMonths(); });
+$('#rper').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; WX.per = b.dataset.p; WX.yrs = null; $$('#rper button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawMonths(); });
 $('#rl').addEventListener('click', e => { const b = e.target.closest('[data-rd]'); if (b && confirmOnce(b, '?')) queue('rain', 'delete', { rain_date: b.dataset.rd }); });
 $('#rf').onsubmit = e => { e.preventDefault(); const f = e.target, mm = parseFloat(f.mm.value); if (!isFinite(mm)) { $('#rmsg').textContent = 'Enter the millimetres as a number.'; return; }
   queue('rain', 'insert', { rain_date: f.date.value, mm, note: f.note.value.trim() }); $('#rmsg').textContent = 'Saved.'; f.mm.value = ''; f.note.value = ''; };
