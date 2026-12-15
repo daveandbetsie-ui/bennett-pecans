@@ -38,3 +38,6 @@ do $do$ declare t text; begin
     exception when others then null; end;
   end loop;
 end $do$;
+
+-- Sprayer, tank size, number of tanks and hectares for each application
+alter table public.apps add column if not exists rig jsonb;
