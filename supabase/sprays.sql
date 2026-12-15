@@ -1,5 +1,10 @@
 -- Draken Farming App: spray and fertiliser plans, SAPA product list, imported leaf sap results.
 -- Run once in Supabase > SQL Editor. Safe to run again.
+create table if not exists public.apps (
+  id uuid primary key default gen_random_uuid(),
+  app_date date not null, type text, area text, blocks int[] default '{}', products jsonb default '[]',
+  water text, applied_by text, note text,
+  created_at timestamptz default now(), by_email text default (auth.jwt()->>'email'));
 create table if not exists public.plans (
   id uuid primary key default gen_random_uuid(), title text, source text, plan_date date, area text default 'both',
   blocks int[], note text, status text default 'open', created_at timestamptz default now(),
@@ -21,14 +26,14 @@ alter table public.apps add column if not exists plan_item uuid;
 alter table public.apps add column if not exists target text;
 
 do $do$ declare t text; begin
-  foreach t in array array['plans','plan_items','sapa_list','leaf_import','leaf_recs'] loop
+  foreach t in array array['apps','plans','plan_items','sapa_list','leaf_import','leaf_recs'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists "signed in" on public.%I', t);
     execute format('create policy "signed in" on public.%I for all to authenticated using (true) with check (true)', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
   end loop;
-  foreach t in array array['plans','plan_items'] loop
+  foreach t in array array['apps','plans','plan_items'] loop
     begin execute format('alter publication supabase_realtime add table public.%I', t);
     exception when others then null; end;
   end loop;
