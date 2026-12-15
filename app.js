@@ -89,13 +89,19 @@ async function flush() {
   } catch (e) { console.warn('sync paused', e); setSync(`Waiting to send ${outbox.length}`); }
   flushing = false; syncLabel(); redrawAll();
 }
+let appsOk = false;
+/* One-off: log the Shortlands programme up to Oct 2026 as done. Fixed ids, so two phones doing it at once can't double up. */
+const hid = k => { let h = [0x811c9dc5, 0x1234567, 0x9e3779b9, 0x7f4a7c15]; for (let i = 0; i < k.length; i++) h = h.map((x, j) => Math.imul(x ^ k.charCodeAt(i), 16777619 + j * 2)); const x = h.map(v => (v >>> 0).toString(16).padStart(8, '0')).join(''); return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-a${x.slice(17, 20)}-${x.slice(20, 32)}`; };
+function seedHist() { if (!appsOk || store.get('histSeeded2', false)) return; const have = new Set(rows.apps.map(a => a.app_date + a.area + a.type));
+  HIST.filter(h => h.app_date <= '2026-10-31' && !have.has(h.app_date + h.area + h.type)).forEach(h => queue('apps', 'insert', { id: hid('hist' + h.app_date + h.area + h.type), app_date: h.app_date, type: h.type, area: h.area, blocks: [], products: h.products.map(p => ({ p: p.p, rate: String(p.rate), unit: h.type === 'G' ? 'kg/ha' : 'kg or L/ha' })), applied_by: 'Shortlands programme', note: 'Done as recommended (historic)' }));
+  store.set('histSeeded2', true); }
 async function loadAll() {
   if (!navigator.onLine) { syncLabel(); return; }
   for (const t in TABLES) {
     const { data, error } = await sb.from(t).select('*').order(TABLES[t], { ascending: false }).limit(5000);
-    if (!error && data) { const pend = rows[t].filter(r => r._pending); rows[t] = [...pend, ...data.filter(d => !pend.some(p => p[KEY[t]] === d[KEY[t]]))]; saveLocal(t); }
+    if (!error && data) { const pend = rows[t].filter(r => r._pending); rows[t] = [...pend, ...data.filter(d => !pend.some(p => p[KEY[t]] === d[KEY[t]]))]; saveLocal(t); if (t === 'apps') appsOk = true; }
   }
-  redrawAll(); syncLabel();
+  redrawAll(); syncLabel(); seedHist();
 }
 let chan = null;
 function realtime() {
