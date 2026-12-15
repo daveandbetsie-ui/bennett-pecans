@@ -93,6 +93,10 @@
   <h3>Latest sample, <span id="ld"></span></h3>
   <div class="tblwrap"><table class="tbl" id="lt2"><thead><tr><th>Element</th><th>Result</th><th>Standard</th><th>Status</th></tr></thead><tbody></tbody></table></div>
   <p class="small muted">Status bands are a rough reading of result ÷ standard: under 50% critical, 50–90% low, 90–110% on standard, over 110% high.</p>
+  <div class="panel" id="limp"><h3 style="margin-top:0">Add new Shortlands results</h3>
+    <p class="small muted">Choose the Excel workbook Shortlands or Freddie sends (usually "Draken Farming.xlsx"). New sample dates are added to the graphs, and the latest recommendation can be turned into a plan under Sprays &amp; fert. A PDF can't be read here: save it under Documents and ask Shortlands for the Excel file too.</p>
+    <input type="file" id="lfile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    <div id="lprev"></div></div>
 </div></section>
 
 <section class="view" id="soil"><div class="wrap">
@@ -107,18 +111,34 @@
 <section class="view" id="feed"><div class="wrap">
   <div class="head"><h2>Sprays and fertiliser</h2>
   <span class="seg" id="fo"><button data-o="all" aria-pressed="true">Both</button><button data-o="P1" aria-pressed="false">P1</button><button data-o="P2" aria-pressed="false">P2</button></span></div>
-  <div class="panel"><h3>Log an application</h3>
+  <div class="panel" id="plans"><div class="head" style="margin:0"><h3 style="margin:0">Plans</h3><button class="btn alt" id="newplan" type="button">New plan</button></div>
+    <p class="small muted">Programmes from Shortlands (fertiliser), and from your disease, insect and weed advisers. Each pass is done in order; the foreman ticks a pass off by logging it.</p>
+    <div id="planl"></div></div>
+  <div class="panel" id="pedit" hidden><h3 id="pet">New plan</h3>
+    <form class="f" id="pef">
+      <label>Title<input name="title" required placeholder="e.g. Shortlands recommendation Jan 2026"></label>
+      <div class="cols"><label>From<select name="source"><option>Shortlands (leaf sap)</option><option>Disease adviser</option><option>Insect adviser</option><option>Weed control</option><option>Own plan</option></select></label><label>Date<input type="date" name="date" required></label></div>
+      <p class="small muted">For each product choose what it is, where it goes and which pass it belongs to. Products with the same pass number are sprayed or spread together; pass 1 goes first.</p>
+      <div id="pep"></div>
+      <button type="button" class="btn alt" id="peadd">Add product</button>
+      <label>Notes for the foreman<textarea name="note" rows="2"></textarea></label>
+      <div class="cols"><button class="btn" type="submit">Save plan</button><button class="btn alt" type="button" id="pecancel">Cancel</button></div>
+      <p class="small" id="pem" role="status"></p>
+    </form></div>
+  <div class="panel"><h3>Log an application</h3><p class="small panel" id="afplan" hidden></p>
   <form class="f" id="af">
     <div class="cols"><label>Date<input type="date" name="date" required></label>
-    <label>Type<select name="type"><option value="F">Foliar spray</option><option value="G">Granular / soil</option><option value="L">Fertigation</option></select></label>
+    <label>Type<select name="type"><option value="F">Foliar nutrition</option><option value="G">Granular / soil</option><option value="L">Fertigation</option><option value="D">Disease (e.g. scab)</option><option value="I">Insects / pests</option><option value="W">Weeds &amp; grass</option></select></label>
     <label>Where<select name="where"><option value="both">P1 and P2</option><option value="P1">P1 only</option><option value="P2">P2 only</option><option value="blocks">Selected blocks</option></select></label></div>
     <label id="bl" hidden>Blocks (e.g. 1,2)<input name="blocks" inputmode="numeric"></label>
+    <label id="tgt" hidden>Target (disease, pest or weed)<input name="target" placeholder="e.g. scab, chafer beetle, kikuyu"></label>
     <div id="pr" class="f"></div>
     <button type="button" class="btn alt" id="addp">Add product</button>
     <div class="cols"><label>Water (L/ha)<input name="water" inputmode="decimal"></label><label>Applied by<input name="by"></label></div>
     <label>Notes<textarea name="note" rows="2"></textarea></label>
     <button class="btn" type="submit">Save application</button><p class="small" id="am" role="status"></p>
   </form></div>
+  <p class="small muted" id="sapast"></p>
   <h3>History</h3><p class="muted small">Programme sheet Feb 2022 – Oct 2026, plus anything logged here.</p>
   <div class="feed" id="fl"></div>
   <h3>Last time each product went on</h3>

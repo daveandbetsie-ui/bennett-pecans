@@ -133,3 +133,12 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .chips.one{flex-wrap:nowrap;overflow-x:auto;margin:4px 0;scrollbar-width:none}.chips.one button{flex:none;min-height:34px;padding:4px 10px}
 .lpt{cursor:pointer}
 #lt2 td:first-child{white-space:normal}#lt2 th,#lt2 td{padding:7px 4px}#lt2 .pill{white-space:nowrap}
+
+.tag.D{background:#6d4c9f;color:#fff}.tag.I{background:#c8412b;color:#fff}.tag.W{background:#4f7a28;color:#fff}
+.warn{color:#b3261e;font-weight:600;margin:2px 0 0;grid-column:1/-1}.ok{color:#2e7d32}
+.plan{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--bg)}.plan h4{margin:0 0 2px;font-size:17px}
+.pass{border-left:4px solid var(--line);padding:6px 10px;margin:6px 0;background:var(--card);border-radius:6px}.pass.done{border-left-color:#43a047;opacity:.8}.pass.next{border-left-color:var(--teal)}
+.pass .btn{min-height:36px;padding:4px 12px;margin-top:6px}
+.prow{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}
+.prow label{font-size:13px}.prow .x{justify-self:end}
+#lprev .lpv{margin-top:10px}

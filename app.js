@@ -23,9 +23,9 @@ const dist = (a, b, c, d) => Math.hypot((a - c) * 111320, (b - d) * 111320 * COS
 function parseId(q) { q = String(q || '').trim().toUpperCase().replace(/\s+/g, ''); const m = q.match(/^P?([12])\D*R?(\d+)\D+T?(\d+)/); return m ? `P${m[1]}-R${pad(+m[2])}-T${pad(+m[3])}` : q; }
 
 /* ---------- state ---------- */
-let user = null, rows = { obs: [], apps: [], rain: [], notes: [], docs: [] };
-const TABLES = { obs: 'created_at', apps: 'app_date', rain: 'rain_date', notes: 'created_at', docs: 'created_at' };
-const KEY = { obs: 'id', apps: 'id', rain: 'rain_date', notes: 'id', docs: 'id' };
+let user = null, rows = { obs: [], apps: [], rain: [], notes: [], docs: [], plans: [], plan_items: [] };
+const TABLES = { obs: 'created_at', apps: 'app_date', rain: 'rain_date', notes: 'created_at', docs: 'created_at', plans: 'created_at', plan_items: 'created_at' };
+const KEY = { obs: 'id', apps: 'id', rain: 'rain_date', notes: 'id', docs: 'id', plans: 'id', plan_items: 'id' };
 let outbox = store.get('outbox', []);
 for (const k in TABLES) rows[k] = store.get('cache_' + k, []);
 
@@ -125,7 +125,7 @@ function onSession(s) {
   user = s ? s.user : null;
   $('#login').hidden = !!user || (!navigator.onLine && store.get('wasIn', false));
   $('#app').hidden = !user && !(!navigator.onLine && store.get('wasIn', false));
-  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; checkVault(); if (!started) { started = true; initMap(); loadAll(); realtime(); flush(); route(); } }
+  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; checkVault(); if (!started) { started = true; initMap(); loadAll(); realtime(); flush(); route(); loadLeafImports(); loadSapa(); } }
   else if (!$('#app').hidden && !started) { started = true; initMap(); redrawAll(); route(); }
 }
 $('#lf').onsubmit = async e => { e.preventDefault(); const f = e.target; $('#lmsg').textContent = 'Signing in…';
@@ -202,7 +202,7 @@ function panel() {
   $('#tp').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="tid">${t.id}</div><div class="muted small">${t.code} · no. ${String(t.i).padStart(4, '0')}</div></div><button class="btn go" id="logHere">Log a problem</button></div>
   <dl class="kv"><dt>Cultivar</dt><dd>${CV[t.cv].n}${t.add ? ' (assumed; not in 2021 sheet)' : ''}</dd><dt>Orchard</dt><dd>${t.o}, planted Aug ${YR[t.o]}</dd><dt>Row / tree</dt><dd>Row ${t.r} (${nb} trees), tree ${t.t} from the west</dd><dt>Irrigation</dt><dd>Block ${t.b}</dd></dl>
   ${ob.length ? '<h3>Field log</h3>' + ob.slice(0, 5).map(o => `<div class="small" style="margin:4px 0"><b>${esc(o.obs_date)}</b> ${esc((o.cats || []).join(', '))}${o.status === 'done' ? ' (resolved)' : ''}${o.row_id && !o.tree ? ' (whole row)' : ''}: ${esc(o.note || '')}</div>`).join('') : ''}
-  ${ap.length ? '<h3>Recent feeding</h3>' + ap.map(a => `<div class="small" style="margin:4px 0"><b>${esc(a.app_date)}</b> ${a.type === 'F' ? 'foliar' : a.type === 'L' ? 'fertigation' : 'granular'}: ${(a.products || []).map(p => esc(p.p)).join(', ')}</div>`).join('') : ''}
+  ${ap.length ? '<h3>Recent feeding</h3>' + ap.map(a => `<div class="small" style="margin:4px 0"><b>${esc(a.app_date)}</b> ${esc(catName(a.type).toLowerCase())}: ${(a.products || []).map(p => esc(p.p)).join(', ')}</div>`).join('') : ''}
   <h3>Notes</h3>${my.map(n => `<div class="small" style="margin:4px 0"><b>${esc(n.note_date)}</b> ${esc(n.body)}</div>`).join('') || '<div class="small muted">None yet.</div>'}
   <form id="nf" class="f" style="margin-top:8px"><textarea name="body" rows="2" placeholder="Quick note on this tree" aria-label="Note"></textarea><button class="btn alt">Add note</button></form>
   <div class="find"><input id="q" placeholder="Find another tree, e.g. P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn alt" id="go">Find</button></div>`;
@@ -334,26 +334,114 @@ $('#lo').addEventListener('click', e => { const b = e.target.closest('button'); 
   const Ti = D.soil.tissue; $('#tt').innerHTML = `<thead><tr><th>Sample</th>${Ti.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` + Ti.rows.map(r => `<tr><td>${esc(r[0])}</td>${r[2].map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') + '</tbody>'; }
 
 /* ---------- feeding ---------- */
-const HIST = (() => { const m = new Map(); ORCH.forEach(o => D.leaf[o].recs.forEach(r => r.a.forEach(([d, rate]) => { const k = d + o + r.sec; if (!m.has(k)) m.set(k, { app_date: d, area: o, type: r.sec, products: [], src: 'sheet' }); m.get(k).products.push({ p: r.p, rate, unit: 'kg or L/ha' }); })));
-  const out = [], k2 = new Map(); [...m.values()].forEach(a => { const sig = a.app_date + a.type + JSON.stringify(a.products); if (k2.has(sig)) k2.get(sig).area = 'both'; else { k2.set(sig, a); out.push(a); } }); return out; })();
+const buildHist = () => { const m = new Map(); ORCH.forEach(o => D.leaf[o].recs.forEach(r => r.a.forEach(([d, rate]) => { const k = d + o + r.sec; if (!m.has(k)) m.set(k, { app_date: d, area: o, type: r.sec, products: [], src: 'sheet' }); m.get(k).products.push({ p: r.p, rate, unit: 'kg or L/ha' }); })));
+  const out = [], k2 = new Map(); [...m.values()].forEach(a => { const sig = a.app_date + a.type + JSON.stringify(a.products); if (k2.has(sig)) k2.get(sig).area = 'both'; else { k2.set(sig, a); out.push(a); } }); return out; };
+let HIST = buildHist();
 const allApps = () => [...rows.apps, ...HIST].sort((a, b) => String(b.app_date).localeCompare(String(a.app_date)));
 const appliesTo = (a, t) => a.area === 'both' || a.area === t.o || (a.area === 'blocks' && (a.blocks || []).includes(t.b));
 let fo_ = 'all';
+const ACAT = { G: 'Granular', F: 'Foliar nutrition', L: 'Fertigation', D: 'Disease', I: 'Insects / pests', W: 'Weeds & grass' };
+const catName = c => ACAT[c] || 'Granular';
+const PEST = c => c === 'D' || c === 'I' || c === 'W';
 function drawFeed() { const L2 = allApps().filter(a => fo_ === 'all' || a.area === 'both' || a.area === fo_ || (a.area === 'blocks' && (a.blocks || []).some(b => (fo_ === 'P1') === (b <= 3))));
-  $('#fl').innerHTML = L2.map(a => `<div class="ev"><span class="d">${esc(a.app_date)}</span><span class="tag ${esc(a.type)}">${a.type === 'F' ? 'Foliar' : a.type === 'L' ? 'Fertigation' : 'Granular'}</span><span class="tag">${a.area === 'both' ? 'P1 + P2' : a.area === 'blocks' ? 'Blocks ' + esc((a.blocks || []).join(', ')) : esc(a.area)}</span>${a.src === 'sheet' ? '<span class="tag">programme sheet</span>' : ''}${a._pending ? ' <span class="pend">waiting to send</span>' : ''}
+  $('#fl').innerHTML = L2.map(a => `<div class="ev"><span class="d">${esc(a.app_date)}</span><span class="tag ${esc(a.type)}">${esc(catName(a.type))}</span>${a.target ? `<span class="tag">${esc(a.target)}</span>` : ''}${a.plan_item ? '<span class="tag">from plan</span>' : ''}<span class="tag">${a.area === 'both' ? 'P1 + P2' : a.area === 'blocks' ? 'Blocks ' + esc((a.blocks || []).join(', ')) : esc(a.area)}</span>${a.src === 'sheet' ? '<span class="tag">programme sheet</span>' : ''}${a._pending ? ' <span class="pend">waiting to send</span>' : ''}
   <div class="prods">${(a.products || []).map(p => `<span><b>${esc(p.p)}</b> ${esc(p.rate)} ${esc(p.unit || '')}</span>`).join('')}</div>${a.water || a.applied_by || a.note ? `<div class="small muted" style="margin-top:4px">${a.water ? esc(a.water) + ' L water/ha. ' : ''}${a.applied_by ? 'By ' + esc(a.applied_by) + '. ' : ''}${esc(a.note || '')}</div>` : ''}${a.id ? `<button class="btn alt" data-del="${esc(a.id)}" style="margin-top:6px;min-height:36px;padding:4px 10px">Delete</button>` : ''}</div>`).join('');
   const lp = new Map(); allApps().forEach(a => (a.products || []).forEach(p => { const k = String(p.p).trim(); const v = lp.get(k) || { last: a.app_date, n: 0 }; v.n++; if (a.app_date > v.last) v.last = a.app_date; lp.set(k, v); }));
   $('#lastp tbody').innerHTML = [...lp].sort((a, b) => b[1].last.localeCompare(a[1].last)).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.last)}</td><td>${v.n}</td></tr>`).join('');
   $('#plist')?.remove(); document.body.insertAdjacentHTML('beforeend', `<datalist id="plist">${[...lp.keys()].sort().map(o => `<option value="${esc(o)}">`).join('')}</datalist>`); }
 $('#fl').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirmOnce(b, 'Tap again to delete')) return; queue('apps', 'delete', { id: b.dataset.del }); });
 $('#fo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fo_ = b.dataset.o; $$('#fo button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawFeed(); });
-function prodRow() { const d = document.createElement('div'); d.className = 'row'; d.innerHTML = `<label>Product<input name="p" list="plist" required></label><label>Rate<input name="rate" inputmode="decimal" required></label><label>Unit<select name="unit"><option>kg/ha</option><option>L/ha</option><option>kg/100 L</option><option>mL/100 L</option><option>g/tree</option></select></label><button type="button" class="x" aria-label="Remove product">×</button>`; d.querySelector('.x').onclick = () => { if ($$('#pr .row').length > 1) d.remove(); }; $('#pr').append(d); }
+function prodRow(v) { const d = document.createElement('div'); d.className = 'row'; d.innerHTML = `<label>Product<input name="p" list="plist" required></label><label>Rate<input name="rate" inputmode="decimal" required></label><label>Unit<select name="unit"><option>kg/ha</option><option>L/ha</option><option>kg/100 L</option><option>mL/100 L</option><option>g/tree</option><option>kg or L/ha</option></select></label><button type="button" class="x" aria-label="Remove product">×</button><p class="warn small" hidden></p>`; d.querySelector('.x').onclick = () => d.remove(); if (v) { d.querySelector('[name=p]').value = v.p || ''; d.querySelector('[name=rate]').value = v.rate || ''; const u = d.querySelector('[name=unit]'); if (v.unit && ![...u.options].some(o => o.value === v.unit)) u.add(new Option(v.unit)); if (v.unit) u.value = v.unit; } d.querySelector('[name=p]').addEventListener('change', () => sapaRow(d, $('#af').type.value)); $('#pr').append(d); sapaRow(d, $('#af').type.value); }
 prodRow(); $('#addp').onclick = prodRow;
 $('#af').where.onchange = e => $('#bl').hidden = e.target.value !== 'blocks';
+$('#af').type.onchange = e => { $$('#pr .row').forEach(r => sapaRow(r, e.target.value)); $('#tgt').hidden = !PEST(e.target.value); };
 $('#af').date.value = today(); $('#rf').date.value = today();
 $('#af').onsubmit = e => { e.preventDefault(); const f = e.target; const products = $$('#pr .row').map(r => ({ p: r.querySelector('[name=p]').value.trim(), rate: r.querySelector('[name=rate]').value.trim(), unit: r.querySelector('[name=unit]').value })).filter(p => p.p);
-  queue('apps', 'insert', { id: uuid(), app_date: f.date.value, type: f.type.value, area: f.where.value, blocks: f.where.value === 'blocks' ? f.blocks.value.split(/\D+/).map(Number).filter(n => n >= 1 && n <= 6) : [], products, water: f.water.value.trim(), applied_by: f.by.value.trim(), note: f.note.value.trim() });
-  $('#am').textContent = 'Saved.'; f.reset(); f.date.value = today(); $('#pr').innerHTML = ''; prodRow(); $('#bl').hidden = true; };
+  const id = uuid(), pi = f.dataset.planItem || null;
+  queue('apps', 'insert', { id, app_date: f.date.value, type: f.type.value, area: f.where.value, blocks: f.where.value === 'blocks' ? f.blocks.value.split(/\D+/).map(Number).filter(n => n >= 1 && n <= 6) : [], products, water: f.water.value.trim(), applied_by: f.by.value.trim(), note: f.note.value.trim(), target: PEST(f.type.value) ? f.target.value.trim() : '', plan_item: pi });
+  if (pi) queue('plan_items', 'update', { id: pi, status: 'done', done_app: id, done_at: new Date().toISOString(), done_by: (f.by.value.trim() || (user && user.email) || '') });
+  $('#am').textContent = pi ? 'Saved and ticked off on the plan.' : 'Saved.'; delete f.dataset.planItem; $('#afplan').hidden = true; f.reset(); f.date.value = today(); $('#pr').innerHTML = ''; prodRow(); $('#bl').hidden = true; $('#tgt').hidden = true; };
+
+/* ---------- plans (fertiliser, disease, insect and weed programmes) ---------- */
+const KINDS = [['G', 'Granular'], ['F', 'Foliar nutrition'], ['L', 'Fertigation'], ['D', 'Disease'], ['I', 'Insects / pests'], ['W', 'Weeds & grass']];
+const whereName = w => w === 'both' || !w ? 'P1 + P2' : w;
+function drawPlans() { const el = $('#planl'); if (!el) return; const P = [...rows.plans].sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || String(b.plan_date).localeCompare(String(a.plan_date)));
+  if (!P.length) { el.innerHTML = '<p class="muted small">No plans yet. Tap "New plan", or import a Shortlands workbook under Leaf sap to start from its recommendation.</p>'; return; }
+  el.innerHTML = P.map(pl => { const I = rows.plan_items.filter(i => i.plan_id === pl.id).sort((a, b) => a.seq - b.seq || String(a.cat).localeCompare(b.cat)); const nd = I.filter(i => i.status === 'done').length; const nxt = I.find(i => i.status !== 'done');
+    return `<div class="plan"><h4>${esc(pl.title || 'Plan')}</h4><div class="small muted">${esc(pl.source || '')} · ${esc(pl.plan_date || '')} · ${nd} of ${I.length} passes done${pl.status !== 'open' ? ' · closed' : ''}${pl._pending ? ' · waiting to send' : ''}</div>${pl.note ? `<div class="small" style="margin-top:4px">${esc(pl.note)}</div>` : ''}
+    ${I.map(i => `<div class="pass ${i.status === 'done' ? 'done' : i === nxt ? 'next' : ''}"><b>Pass ${i.seq}</b> <span class="tag ${esc(i.cat)}">${esc(catName(i.cat))}</span>${i.status === 'done' ? ' <span class="tag">done</span>' : i === nxt ? ' <span class="tag">next</span>' : ''}
+      <div class="prods">${(i.products || []).map(p => `<span><b>${esc(p.p)}</b> ${esc(p.rate)} ${esc(p.unit || '')}${p.where && p.where !== 'both' ? ' · ' + esc(p.where) : ''}${PEST(i.cat) ? sapaBadge(p.p) : ''}</span>`).join('')}</div>
+      ${i.status === 'done' ? `<div class="small muted">Done ${esc(String(i.done_at || '').slice(0, 10))}${i.done_by ? ' by ' + esc(i.done_by) : ''}</div>` : `<button class="btn" data-pdo="${esc(i.id)}">Done: log it</button>`}</div>`).join('')}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${pl.status === 'open' ? `<button class="btn alt" data-pclose="${esc(pl.id)}">Close plan</button>` : `<button class="btn alt" data-popen="${esc(pl.id)}">Reopen</button>`}<button class="btn alt" data-pdel="${esc(pl.id)}">Delete</button></div></div>`; }).join(''); }
+$('#planl').addEventListener('click', e => { let b;
+  if ((b = e.target.closest('[data-pdo]'))) { const it = rows.plan_items.find(i => i.id === b.dataset.pdo), pl = it && rows.plans.find(p => p.id === it.plan_id); if (!it) return; const f = $('#af');
+    f.reset(); f.date.value = today(); f.type.value = it.cat || 'F'; const ws = [...new Set((it.products || []).map(p => p.where || 'both'))]; f.where.value = ws.length === 1 ? ws[0] : 'both'; $('#bl').hidden = true; $('#tgt').hidden = !PEST(f.type.value);
+    $('#pr').innerHTML = ''; (it.products || []).forEach(p => prodRow(p)); f.note.value = `${pl ? pl.title + ', ' : ''}pass ${it.seq}${ws.length > 1 ? ' (' + (it.products || []).map(p => p.p + ': ' + whereName(p.where)).join('; ') + ')' : ''}`;
+    f.dataset.planItem = it.id; $('#afplan').hidden = false; $('#afplan').textContent = `Logging pass ${it.seq} of "${pl ? pl.title : 'plan'}". Change anything that was done differently, then Save.`; f.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if ((b = e.target.closest('[data-pclose]'))) { queue('plans', 'update', { id: b.dataset.pclose, status: 'closed' }); return; }
+  if ((b = e.target.closest('[data-popen]'))) { queue('plans', 'update', { id: b.dataset.popen, status: 'open' }); return; }
+  if ((b = e.target.closest('[data-pdel]')) && confirmOnce(b, 'Tap again to delete')) { const id = b.dataset.pdel; rows.plan_items.filter(i => i.plan_id === id).forEach(i => queue('plan_items', 'delete', { id: i.id })); queue('plans', 'delete', { id }); } });
+function peRow(v = {}) { const d = document.createElement('div'); d.className = 'prow';
+  d.innerHTML = `<label>Product<input name="p" list="plist" required></label><label>Rate<input name="rate" inputmode="decimal"></label><label>Unit<select name="unit"><option>kg/ha</option><option>L/ha</option><option>kg/100 L</option><option>mL/100 L</option><option>g/tree</option></select></label>
+  <label>What<select name="cat">${KINDS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label><label>Where<select name="where"><option value="both">P1 + P2</option><option>P1</option><option>P2</option></select></label><label>Pass<select name="seq">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option>${n}</option>`).join('')}</select></label>
+  <p class="warn small" hidden></p><button type="button" class="x" aria-label="Remove">×</button>`;
+  const q = n => d.querySelector(`[name=${n}]`); q('p').value = v.p || ''; q('rate').value = v.rate || ''; if (v.unit) { if (![...q('unit').options].some(o => o.value === v.unit)) q('unit').add(new Option(v.unit)); q('unit').value = v.unit; } q('cat').value = v.cat || 'F'; q('where').value = v.where || 'both'; q('seq').value = String(v.seq || 1);
+  d.querySelector('.x').onclick = () => d.remove(); const chk = () => sapaRow(d, q('cat').value); q('p').addEventListener('change', chk); q('cat').addEventListener('change', chk); $('#pep').append(d); chk(); }
+function openPlan(pre) { const f = $('#pef'); f.reset(); f.date.value = today(); $('#pep').innerHTML = ''; $('#pem').textContent = ''; if (pre) { f.title.value = pre.title || ''; if (pre.source) f.source.value = pre.source; (pre.rows || []).forEach(peRow); } if (!pre || !(pre.rows || []).length) peRow();
+  $('#pedit').hidden = false; show('feed'); setTimeout(() => $('#pedit').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
+$('#newplan').onclick = () => openPlan(); $('#peadd').onclick = () => peRow(); $('#pecancel').onclick = () => { $('#pedit').hidden = true; };
+$('#pef').onsubmit = e => { e.preventDefault(); const f = e.target; const R = $$('#pep .prow').map(r => { const q = n => r.querySelector(`[name=${n}]`).value.trim(); return { p: q('p'), rate: q('rate'), unit: q('unit'), cat: q('cat'), where: q('where'), seq: +q('seq') }; }).filter(r => r.p);
+  if (!R.length) { $('#pem').textContent = 'Add at least one product.'; return; }
+  const id = uuid(); queue('plans', 'insert', { id, title: f.title.value.trim(), source: f.source.value, plan_date: f.date.value, note: f.note.value.trim(), status: 'open' });
+  const G = new Map(); R.forEach(r => { const k = r.seq + '|' + r.cat; if (!G.has(k)) G.set(k, { seq: r.seq, cat: r.cat, products: [] }); G.get(k).products.push({ p: r.p, rate: r.rate, unit: r.unit, where: r.where }); });
+  [...G.values()].sort((a, b) => a.seq - b.seq).forEach(g => queue('plan_items', 'insert', { id: uuid(), plan_id: id, seq: g.seq, cat: g.cat, products: g.products, status: 'planned' }));
+  $('#pedit').hidden = true; $('#plans').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
+/* ---------- SAPA list check ---------- */
+let SAPA = store.get('sapa', []);
+async function loadSapa() { if (!navigator.onLine) return sapaStatus(); try { const { data, error } = await sb.from('sapa_list').select('product,active,cat,target,rate,reg_no').limit(5000); if (!error && data) { SAPA = data; store.set('sapa', SAPA); } } catch (e) { } sapaStatus(); drawPlans(); }
+function sapaStatus() { const el = $('#sapast'); if (el) el.textContent = SAPA.length ? `SAPA list: ${SAPA.length} products loaded. Disease, insect and weed products not on it get a warning.` : 'SAPA list not loaded yet: send the SAPA sheet to Claude to load it. Until then products are not checked.'; }
+const normP = s => String(s || '').toLowerCase().replace(/®|™/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function sapaFind(name) { const n = normP(name); if (!n || !SAPA.length) return null; return SAPA.find(x => { const m = normP(x.product); return m && (m === n || (m.length > 3 && n.includes(m)) || (n.length > 3 && m.includes(n))); }) || false; }
+function sapaBadge(name) { const r = sapaFind(name); return r === null ? '' : r ? ' <span class="ok small">✓ SAPA</span>' : ' <span class="warn small">⚠ not on SAPA list</span>'; }
+function sapaRow(d, cat) { const w = d.querySelector('.warn'); if (!w) return; const name = d.querySelector('[name=p]').value; if (!PEST(cat) || !name) { w.hidden = true; return; } const r = sapaFind(name);
+  if (r === null) { w.hidden = true; return; } w.hidden = false; w.className = r ? 'ok small' : 'warn small'; w.textContent = r ? `✓ On the SAPA list${r.active ? ' (' + r.active + ')' : ''}${r.rate ? ', registered rate ' + r.rate : ''}` : '⚠ Not on the SAPA approved list. Check with your adviser before using it.'; }
+
+/* ---------- leaf sap import (Shortlands workbook) ---------- */
+const LEAF0 = JSON.parse(JSON.stringify(D.leaf));
+function applyLeafImports(c) { if (!c) return; ORCH.forEach(o => { const base = JSON.parse(JSON.stringify(LEAF0[o])); const V = (c.vals || []).filter(v => v.orch === o);
+  const ds = [...new Set([...base.dates, ...V.map(v => v.sample_date)])].sort(); const ix = new Map(ds.map((d, i) => [d, i]));
+  base.params.forEach(p => { const nv = Array(ds.length).fill(null); base.dates.forEach((d, i) => { nv[ix.get(d)] = p.v[i]; }); p.v = nv; });
+  V.forEach(v => { let p = base.params.find(x => x.s === v.sym); if (!p) { p = { n: v.sym, s: v.sym, std: v.std, v: Array(ds.length).fill(null) }; base.params.push(p); } const n = parseFloat(v.val); const t = String(v.val).trim(); p.v[ix.get(v.sample_date)] = (/^[<>]/.test(t) || !isFinite(n) || !/^[\d.\s-]+$/.test(t)) ? t : n; });
+  base.dates = ds;
+  (c.recs || []).filter(r => r.orch === o).forEach(r => { let e = base.recs.find(x => x.p === r.product && x.sec === r.sec); if (!e) { e = { p: r.product, sec: r.sec, a: [] }; base.recs.push(e); } if (!e.a.some(x => x[0] === r.rec_date)) e.a.push([r.rec_date, +r.rate]); });
+  D.leaf[o] = base; }); HIST = buildHist(); }
+async function loadLeafImports() { const c0 = store.get('leafimp', null); if (c0) { applyLeafImports(c0); drawFeed(); }
+  if (!navigator.onLine) return; try { const [a, b] = await Promise.all([sb.from('leaf_import').select('orch,sample_date,sym,val,std').limit(20000), sb.from('leaf_recs').select('orch,rec_date,sec,product,rate').limit(20000)]);
+    if (!a.error && !b.error) { const c = { vals: a.data, recs: b.data }; store.set('leafimp', c); applyLeafImports(c); drawFeed(); if ($('#leaf').classList.contains('on')) drawLeaf(); } } catch (e) { } }
+const loadScript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
+let LIMP = null;
+$('#lfile').addEventListener('change', async e => { const f = e.target.files[0]; const el = $('#lprev'); if (!f) return; el.innerHTML = '<p class="small">Reading…</p>';
+  try { await loadScript('lib/xlsx.full.min.js'); await loadScript('leafimport.js'); const r = parseShortlands(await f.arrayBuffer());
+    if (!r.P1 && !r.P2) { el.innerHTML = '<p class="warn">This does not look like a Shortlands leaf sap workbook (no "Land: 1" or "Land: 2" sheet found).</p>'; return; }
+    LIMP = r; let h = '';
+    ORCH.forEach(o => { if (!r[o]) return; const have = new Set(D.leaf[o].dates), nw = r[o].dates.filter(d => !have.has(d)); const rd = r[o].recs.map(x => x.rec_date).sort().pop(); const L = r[o].recs.filter(x => x.rec_date === rd);
+      h += `<div class="lpv"><b>${o}</b>: ${r[o].dates.length} samples in the file, <b>${nw.length} new</b>${nw.length ? ' (' + nw.map(esc).join(', ') + ')' : ''}.${rd ? `<br>Latest recommendation ${esc(rd)}: <b>granular</b> ${L.filter(x => x.sec === 'G').map(x => esc(x.product + ' ' + x.rate)).join(', ') || 'none'}; <b>foliar</b> ${L.filter(x => x.sec === 'F').map(x => esc(x.product + ' ' + x.rate)).join(', ') || 'none'}.` : ''}</div>`; });
+    el.innerHTML = h + `<div class="cols" style="margin-top:10px"><button class="btn" id="lsave">Save results</button><button class="btn alt" id="lplan">Save and make a plan</button></div><p class="small" id="lmsg" role="status"></p>`;
+    $('#lsave').onclick = () => saveLeafImport(false); $('#lplan').onclick = () => saveLeafImport(true);
+  } catch (err) { el.innerHTML = `<p class="warn">Could not read this file: ${esc(err.message || err)}</p>`; } });
+async function saveLeafImport(plan) { const r = LIMP; if (!r) return; const m = $('#lmsg'); if (!navigator.onLine) { m.textContent = 'Saving needs signal.'; return; } m.textContent = 'Saving…';
+  const V = [], RC = []; ORCH.forEach(o => { if (r[o]) { V.push(...r[o].vals); RC.push(...r[o].recs); } });
+  try { for (let i = 0; i < V.length; i += 500) { const { error } = await sb.from('leaf_import').upsert(V.slice(i, i + 500), { onConflict: 'orch,sample_date,sym' }); if (error) throw error; }
+    for (let i = 0; i < RC.length; i += 500) { const { error } = await sb.from('leaf_recs').upsert(RC.slice(i, i + 500), { onConflict: 'orch,rec_date,sec,product' }); if (error) throw error; }
+  } catch (err) { m.textContent = 'Not saved: ' + (err.message || err) + (/relation|does not exist/.test(err.message || '') ? ' (run sprays.sql in Supabase first)' : ''); return; }
+  m.textContent = 'Saved. The graphs now include these results.'; await loadLeafImports(); drawLeaf();
+  if (plan) { const rows2 = []; const last = {}; ORCH.forEach(o => { if (r[o]) last[o] = r[o].recs.map(x => x.rec_date).sort().pop(); });
+    const pick = o => r[o] ? r[o].recs.filter(x => x.rec_date === last[o]) : []; const A = pick('P1'), B = pick('P2'); const key = x => x.sec + '|' + x.product + '|' + x.rate;
+    const kb = new Set(B.map(key)); A.forEach(x => rows2.push({ p: x.product, rate: x.rate, unit: x.sec === 'F' ? 'L/ha' : 'kg/ha', cat: x.sec, where: kb.has(key(x)) ? 'both' : 'P1', seq: x.sec === 'G' ? 1 : 2 }));
+    const ka = new Set(A.map(key)); B.filter(x => !ka.has(key(x))).forEach(x => rows2.push({ p: x.product, rate: x.rate, unit: x.sec === 'F' ? 'L/ha' : 'kg/ha', cat: x.sec, where: 'P2', seq: x.sec === 'G' ? 1 : 2 }));
+    const rd = last.P1 || last.P2 || ''; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', rows: rows2 });
+    $('#pem').textContent = 'Granular products are set to pass 1 and foliar to pass 2. Split the foliar products into passes 2, 3, 4… in the order they should be sprayed, check the units, then Save plan.'; } }
 
 /* ---------- rain ---------- */
 const WX = { lat: -28.6337, lon: 29.0010, fc: null, hist: null, src: 'model', per: 'cal', yrs: null, day: null, busy: false };
@@ -541,8 +629,8 @@ $('#vdf').onsubmit = async e => { e.preventDefault(); if (Date.now() > V.until) 
   V.docs.unshift(r2.data); drawPdocs(); $('#vdmsg').textContent = 'Uploaded.'; f.reset(); };
 
 /* ---------- redraw ---------- */
-function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); }
-function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); panel(); }
+function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') drawPlans(); }
+function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); drawPlans(); panel(); }
 drawFeed(); drawRain(); drawDocs();
 
 /* ---------- routing ---------- */
