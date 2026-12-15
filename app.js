@@ -364,7 +364,7 @@ const TGT = { D: 'Disease, e.g. scab', I: 'Pest, e.g. stink bug, chafer beetle',
 const secOf = p => { const c = p.cat || 'F'; return /[FGL]/.test(c) ? 'N' : c; };
 const onOf = c => c === 'G' ? 'ground' : c === 'L' ? 'irrigation' : c === 'W' ? 'ground' : 'tree';
 const typeOf = P => { const c = [...new Set(P.map(p => p.cat || 'F'))]; return c.length === 1 ? c[0] : 'M'; };
-const UNITS = ['kg/ha', 'L/ha', 'kg/100 L', 'mL/100 L', 'g/100 L', 'g/tree', 'mL/tree', 'kg or L/ha'];
+const UNITS = ['kg/ha', 'L/ha', 'kg/tree', 'g/tree', 'L/tree', 'mL/tree', 'kg/100 L', 'mL/100 L', 'g/100 L', 'kg or L/ha'];
 function mkProd(box, v = {}, plan) { const d = document.createElement('div'); d.className = 'row prod';
   d.innerHTML = `<label>Product or element<input name="p" list="plist" placeholder="e.g. Zinc, MgSO4, Tilt"></label><label>Rate<input name="rate" inputmode="decimal"></label><label>Unit<select name="unit">${UNITS.map(u => `<option>${u}</option>`).join('')}</select></label><button type="button" class="x" aria-label="Remove product">×</button>
   ${plan ? '' : `<label class="pt">In each tank<input name="pt" inputmode="decimal" placeholder="kg or L"></label><p class="calc small"></p>`}${plan ? `<label>Orchard<select name="where"><option value="both">P1 + P2</option><option>P1</option><option>P2</option></select></label><label>Pass<select name="mv"></select></label>` : ''}<p class="warn small" hidden></p>`;
@@ -436,6 +436,7 @@ function drawPlans() { const el = $('#planl'); if (!el) return; const P = [...ro
     ${I.map(i => `<div class="pass ${i.status === 'done' ? 'done' : i === nxt ? 'next' : ''}"><b>Pass ${i.seq}</b>${i.status === 'done' ? ' <span class="tag">done</span>' : i === nxt ? ' <span class="tag">next</span>' : ''}
       ${prodLines(i.products, i.cat, true)}
       ${i.status === 'done' ? `<div class="small muted">Done ${esc(String(i.done_at || '').slice(0, 10))}${i.done_by ? ' by ' + esc(i.done_by) : ''}</div>` : `<button class="btn" data-pdo="${esc(i.id)}">Done: log it</button>`}</div>`).join('')}
+    <details class="small"><summary><b>What to order</b></summary>${orderTable(I.flatMap(i => i.products || []).map(p => ({ ...p, cat: p.cat || 'F' })))}</details>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${pl.status === 'open' ? `<button class="btn alt" data-pclose="${esc(pl.id)}">Close plan</button>` : `<button class="btn alt" data-popen="${esc(pl.id)}">Reopen</button>`}<button class="btn alt" data-pdel="${esc(pl.id)}">Delete</button></div></div>`; }).join(''); }
 $('#planl').addEventListener('click', e => { let b;
   if ((b = e.target.closest('[data-pdo]'))) { const it = rows.plan_items.find(i => i.id === b.dataset.pdo), pl = it && rows.plans.find(p => p.id === it.plan_id); if (!it) return; const f = $('#af');
@@ -489,6 +490,28 @@ function sapaRow(d) { const w = d.querySelector('p.warn,p.ok'); if (!w) return; 
   if (!r) { w.className = 'warn small'; w.textContent = '⚠ Not on the SAPA registered list for pecans. Check with your adviser before using it.'; return; }
   const x = sapaText(r, tg); w.className = (x.ok ? 'ok' : 'warn') + ' small'; w.textContent = x.t; }
 
+/* ---------- recommendation and order quantities ---------- */
+// Totals two ways: by the actual number of trees, and by area assuming the whole farm is 29 ha (a little spare over the 28.1 ha planted).
+const FARM_HA = 29;
+const treesIn = o => T.filter(t => t.o === o).length;
+function orderRows(P, water) { water = water || 300; const plantedAll = haOf('both');
+  return (P || []).filter(p => p.p).map(p => { const os = !p.where || p.where === 'both' ? ['P1', 'P2'] : [p.where]; const trees = os.reduce((a, o) => a + treesIn(o), 0), planted = os.reduce((a, o) => a + haOf(o), 0), area = FARM_HA * planted / plantedAll;
+    const rate = rNum(p.rate), u = p.unit || 'kg/ha'; let b = uBaseO(u), k = /^(g|mL)$/i.test(b) ? 1 / 1000 : 1; const big = /^g$/i.test(b) ? 'kg' : /^mL$/i.test(b) ? 'L' : b;
+    let perHa = null, perTree = null; if (rate != null) { if (/\/tree/i.test(u)) { perTree = rate * k; perHa = perTree * trees / planted; } else if (/\/100 ?L/i.test(u)) { perHa = rate * k * water / 100; perTree = perHa * planted / trees; } else { perHa = rate * k; perTree = perHa * planted / trees; } }
+    const byTrees = perTree != null ? perTree * trees : null, byArea = perHa != null ? perHa * area : null, order = Math.max(byTrees || 0, byArea || 0);
+    return { ...p, os, trees, area, big, perHa, perTree, byTrees, byArea, order }; }); }
+const uBaseO = u => String(u || '').split('/')[0].trim() || 'kg';
+const qty = (n, b) => { if (n == null) return '–'; if (/^kg/.test(b) && n >= 1000) return (Math.ceil(n / 10) / 100).toLocaleString('en-ZA') + ' t'; return Math.ceil(n).toLocaleString('en-ZA') + ' ' + b; };
+const sm = (n, b) => n == null ? '–' : (n >= 10 ? Math.round(n).toLocaleString('en-ZA') : Math.round(n * 100) / 100) + ' ' + b;
+function orderTable(P, title) { const R = orderRows(P); if (!R.length) return '';
+  const rowsH = R.map(x => `<tr><td><b>${esc(x.p)}</b><div class="small muted">${esc(catName(x.cat || 'F'))}${x.where && x.where !== 'both' ? ' · ' + esc(x.where) + ' only' : ''}</div></td><td>${esc(x.rate || '–')} ${esc(x.unit || '')}<div class="small muted">${/\/ha/.test(x.unit || '') ? '= ' + sm(x.perTree, x.big) + '/tree' : '= ' + sm(x.perHa, x.big) + '/ha'}</div></td><td><b>${qty(x.order, x.big)}</b><div class="small muted">${x.trees.toLocaleString('en-ZA')} trees: ${qty(x.byTrees, x.big)}<br>${Math.round(x.area * 10) / 10} ha: ${qty(x.byArea, x.big)}</div></td></tr>`).join('');
+  return `<div class="ordt">${title ? `<h4>${esc(title)}</h4>` : ''}<div class="scroll"><table class="tbl"><thead><tr><th>Product</th><th>Shortlands rate</th><th>Order</th></tr></thead><tbody>${rowsH}</tbody></table></div>
+  <p class="small muted">Order = the larger of the two totals, rounded up. Rates per 100 L assume 300 L of water a hectare. P1 has ${treesIn('P1')} trees on ${haOf('P1')} ha, P2 ${treesIn('P2')} trees on ${haOf('P2')} ha.</p>
+  <button type="button" class="btn alt sm" data-share-order="${esc(encodeURIComponent(JSON.stringify(R.map(x => [x.p, x.rate + ' ' + x.unit, qty(x.order, x.big), x.where || 'both']))))}">Share order list</button></div>`; }
+document.addEventListener('click', async e => { const b = e.target.closest('[data-share-order]'); if (!b) return; const R = JSON.parse(decodeURIComponent(b.dataset.shareOrder));
+  const txt = 'Draken Farming order list\n' + R.map(([p, r, q, w]) => `${p}: ${q} (${r}${w !== 'both' ? ', ' + w + ' only' : ''})`).join('\n');
+  try { if (navigator.share) await navigator.share({ text: txt }); else { await navigator.clipboard.writeText(txt); b.textContent = 'Copied'; } } catch (err) { } });
+
 /* ---------- leaf sap import (Shortlands workbook) ---------- */
 const LEAF0 = JSON.parse(JSON.stringify(D.leaf));
 function applyLeafImports(c) { if (!c) return; ORCH.forEach(o => { const base = JSON.parse(JSON.stringify(LEAF0[o])); const V = (c.vals || []).filter(v => v.orch === o);
@@ -509,20 +532,23 @@ $('#lfile').addEventListener('change', async e => { const f = e.target.files[0];
     LIMP = r; let h = '';
     ORCH.forEach(o => { if (!r[o]) return; const have = new Set(D.leaf[o].dates), nw = r[o].dates.filter(d => !have.has(d)); const rd = r[o].recs.map(x => x.rec_date).sort().pop(); const L = r[o].recs.filter(x => x.rec_date === rd);
       h += `<div class="lpv"><b>${o}</b>: ${r[o].dates.length} samples in the file, <b>${nw.length} new</b>${nw.length ? ' (' + nw.map(esc).join(', ') + ')' : ''}.${rd ? `<br>Latest recommendation ${esc(rd)}: <b>granular</b> ${L.filter(x => x.sec === 'G').map(x => esc(x.product + ' ' + x.rate)).join(', ') || 'none'}; <b>foliar</b> ${L.filter(x => x.sec === 'F').map(x => esc(x.product + ' ' + x.rate)).join(', ') || 'none'}.` : ''}</div>`; });
+    const LR = latestRec(r); if (LR.length) h += `<h4 style="margin:12px 0 4px">Shortlands recommendation ${esc(LR.date)}</h4>` + orderTable(LR.filter(x => x.cat === 'G'), 'Granular, spread on the ground') + orderTable(LR.filter(x => x.cat !== 'G'), 'Foliar, sprayed on the trees');
     el.innerHTML = h + `<div class="cols" style="margin-top:10px"><button class="btn" id="lsave">Save results</button><button class="btn alt" id="lplan">Save and make a plan</button></div><p class="small" id="lmsg" role="status"></p>`;
     $('#lsave').onclick = () => saveLeafImport(false); $('#lplan').onclick = () => saveLeafImport(true);
   } catch (err) { el.innerHTML = `<p class="warn">Could not read this file: ${esc(err.message || err)}</p>`; } });
+function latestRec(r) { const rows2 = [], last = {}; ORCH.forEach(o => { if (r[o]) last[o] = r[o].recs.map(x => x.rec_date).sort().pop(); });
+  const pick = o => r[o] ? r[o].recs.filter(x => x.rec_date === last[o]) : []; const A = pick('P1'), B = pick('P2'); const key = x => x.sec + '|' + x.product + '|' + x.rate;
+  const mk = (x, where) => ({ p: x.product, rate: x.rate, unit: x.sec === 'F' ? 'L/ha' : 'kg/ha', cat: x.sec, on: x.sec === 'G' ? 'ground' : 'tree', where });
+  const kb = new Set(B.map(key)), ka = new Set(A.map(key)); A.forEach(x => rows2.push(mk(x, kb.has(key(x)) ? 'both' : 'P1'))); B.filter(x => !ka.has(key(x))).forEach(x => rows2.push(mk(x, 'P2')));
+  rows2.date = last.P1 || last.P2 || ''; return rows2; }
 async function saveLeafImport(plan) { const r = LIMP; if (!r) return; const m = $('#lmsg'); if (!navigator.onLine) { m.textContent = 'Saving needs signal.'; return; } m.textContent = 'Saving…';
   const V = [], RC = []; ORCH.forEach(o => { if (r[o]) { V.push(...r[o].vals); RC.push(...r[o].recs); } });
   try { for (let i = 0; i < V.length; i += 500) { const { error } = await sb.from('leaf_import').upsert(V.slice(i, i + 500), { onConflict: 'orch,sample_date,sym' }); if (error) throw error; }
     for (let i = 0; i < RC.length; i += 500) { const { error } = await sb.from('leaf_recs').upsert(RC.slice(i, i + 500), { onConflict: 'orch,rec_date,sec,product' }); if (error) throw error; }
   } catch (err) { m.textContent = 'Not saved: ' + (err.message || err) + (/relation|does not exist/.test(err.message || '') ? ' (run sprays.sql in Supabase first)' : ''); return; }
   m.textContent = 'Saved. The graphs now include these results.'; await loadLeafImports(); drawLeaf();
-  if (plan) { const rows2 = []; const last = {}; ORCH.forEach(o => { if (r[o]) last[o] = r[o].recs.map(x => x.rec_date).sort().pop(); });
-    const pick = o => r[o] ? r[o].recs.filter(x => x.rec_date === last[o]) : []; const A = pick('P1'), B = pick('P2'); const key = x => x.sec + '|' + x.product + '|' + x.rate;
-    const mk = (x, where) => ({ p: x.product, rate: x.rate, unit: x.sec === 'F' ? 'L/ha' : 'kg/ha', cat: x.sec, on: x.sec === 'G' ? 'ground' : 'tree', where });
-    const kb = new Set(B.map(key)), ka = new Set(A.map(key)); A.forEach(x => rows2.push(mk(x, kb.has(key(x)) ? 'both' : 'P1'))); B.filter(x => !ka.has(key(x))).forEach(x => rows2.push(mk(x, 'P2')));
-    const rd = last.P1 || last.P2 || ''; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', passes: [rows2.filter(x => x.cat === 'G'), rows2.filter(x => x.cat !== 'G')].filter(P => P.length) });
+  if (plan) { const rows2 = latestRec(r);
+    const rd = rows2.date; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', passes: [rows2.filter(x => x.cat === 'G'), rows2.filter(x => x.cat !== 'G')].filter(P => P.length) });
     $('#pem').textContent = 'Granular is pass 1 and all the foliar products are in pass 2. Use each product\'s "Pass" box to move it into pass 3, 4… in spraying order. You can also add disease, insect or weed products to any pass, then Save plan.'; } }
 
 /* ---------- rain ---------- */
