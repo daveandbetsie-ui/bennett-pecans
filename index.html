@@ -118,9 +118,9 @@
     <form class="f" id="pef">
       <label>Title<input name="title" required placeholder="e.g. Shortlands recommendation Jan 2026"></label>
       <div class="cols"><label>From<select name="source"><option>Shortlands (leaf sap)</option><option>Disease adviser</option><option>Insect adviser</option><option>Weed control</option><option>Own plan</option></select></label><label>Date<input type="date" name="date" required></label></div>
-      <p class="small muted">For each product choose what it is, where it goes and which pass it belongs to. Products with the same pass number are sprayed or spread together; pass 1 goes first.</p>
+      <p class="small muted">Each pass is one tank mix or one spreading, done in order. A pass can combine fertiliser, disease, insect and weed products, each in its own section.</p>
       <div id="pep"></div>
-      <button type="button" class="btn alt" id="peadd">Add product</button>
+      <button type="button" class="btn alt" id="peadd">+ Add a pass</button>
       <label>Notes for the foreman<textarea name="note" rows="2"></textarea></label>
       <div class="cols"><button class="btn" type="submit">Save plan</button><button class="btn alt" type="button" id="pecancel">Cancel</button></div>
       <p class="small" id="pem" role="status"></p>
@@ -128,12 +128,10 @@
   <div class="panel"><h3>Log an application</h3><p class="small panel" id="afplan" hidden></p>
   <form class="f" id="af">
     <div class="cols"><label>Date<input type="date" name="date" required></label>
-    <label>Type<select name="type"><option value="F">Foliar nutrition</option><option value="G">Granular / soil</option><option value="L">Fertigation</option><option value="D">Disease (e.g. scab)</option><option value="I">Insects / pests</option><option value="W">Weeds &amp; grass</option></select></label>
     <label>Where<select name="where"><option value="both">P1 and P2</option><option value="P1">P1 only</option><option value="P2">P2 only</option><option value="blocks">Selected blocks</option></select></label></div>
     <label id="bl" hidden>Blocks (e.g. 1,2)<input name="blocks" inputmode="numeric"></label>
-    <label id="tgt" hidden>Target (disease, pest or weed)<input name="target" placeholder="e.g. scab, chafer beetle, kikuyu"></label>
-    <div id="pr" class="f"></div>
-    <button type="button" class="btn alt" id="addp">Add product</button>
+    <p class="small muted" style="margin:0">One application = one tank mix or one spreading. Add a section for each kind of product going on together.</p>
+    <div id="secs"></div>
     <div class="cols"><label>Water (L/ha)<input name="water" inputmode="decimal"></label><label>Applied by<input name="by"></label></div>
     <label>Notes<textarea name="note" rows="2"></textarea></label>
     <button class="btn" type="submit">Save application</button><p class="small" id="am" role="status"></p>
