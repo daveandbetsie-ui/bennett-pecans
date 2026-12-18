@@ -241,7 +241,13 @@ function drawProbes() {
   $('#pl').innerHTML = (D.probes || []).map(p => `<div class="ev"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><span class="d">Block ${p.block}</span> <span class="tag">${p.block <= 3 ? 'P1' : 'P2'}</span><div class="small muted">Probe ${esc(p.serial)} · nearest tree ${esc(p.near)}</div></div><button class="btn alt" data-pb="${p.block}">Show on map</button></div>${pCard(p)}</div>`).join('');
   const days = pDays(), r1 = PR.snap && PR.snap.recommendation ? Object.values(PR.snap.recommendation).find(x => x.forecast) : null;
   $('#pfc').hidden = !r1; if (r1) $('#pfcl').innerHTML = days.map(k => { const f = r1.forecast[k]; return `<div><b>${esc(k)}</b>${esc(f.minTemp)}–${esc(f.maxTemp)}°<br>${esc(((String(f.rain).match(/([\d.]+)\s*mm/) || [])[1] || '0') + ' mm')}<br><span class="muted">${esc(f.wind)}</span></div>`; }).join('');
-  $('#pstat').textContent = PR.at ? `Updated from IrriCheck ${new Date(PR.at).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : (navigator.onLine ? 'No readings yet. The IrriCheck link may not be set up in Supabase (run probes.sql).' : 'Offline: showing the last readings this phone saw.');
+  const when = d => new Date(d).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), ageH = PR.at ? (Date.now() - new Date(PR.at)) / 36e5 : null;
+  const reads = PR.snap && PR.snap.recommendation ? Object.values(PR.snap.recommendation).map(r => Date.parse(String(r.last_reading_ts || '').replace(' ', 'T'))).filter(isFinite) : [], newest = reads.length ? Math.max(...reads) : null, rAge = newest ? (Date.now() - newest) / 36e5 : null;
+  $('#pstat').innerHTML = PR.at ? `Fetched from IrriCheck ${esc(when(PR.at))}${newest ? `, latest probe reading ${esc(when(newest))}` : ''}.`
+    + (ageH > 1 ? ` <span class="warn">⚠ The automatic update hasn't run for ${Math.round(ageH)} hours, so these figures are old. Tap Refresh now.</span>` : '')
+    + (ageH <= 1 && rAge > 6 ? ` <span class="warn">⚠ IrriCheck itself hasn't had a new probe reading for ${Math.round(rAge)} hours, so this may not match Pulse.</span>` : '')
+    + ` <button class="btn alt sm" id="prefresh" type="button">Refresh now</button>` : (navigator.onLine ? 'No readings yet. The IrriCheck link may not be set up in Supabase (run probes.sql).' : 'Offline: showing the last readings this phone saw.');
+  const rb = $('#prefresh'); if (rb) rb.onclick = () => { rb.textContent = 'Checking…'; rb.disabled = true; loadProbes(true); };
   if (sel === null && $('#tp').dataset.probe) { const p = D.probes.find(x => x.block === +$('#tp').dataset.probe); if (p) probePanel(p); } }
 async function loadProbes(force) { if (PR.busy) return; const c = store.get('probes', null); if (c && !PR.snap) { PR.snap = c.data; PR.at = c.at; drawProbes(); }
   if (!navigator.onLine || !user) { drawProbes(); return; } PR.busy = true;
