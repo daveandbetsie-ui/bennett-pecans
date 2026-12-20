@@ -224,7 +224,8 @@ function openLog(t) { show('obs'); const f = $('#of'); f.tree.value = t.id; f.ro
 
 /* ---------- probes (live from IrriCheck via Supabase) ---------- */
 const PR = { snap: null, at: null, busy: false };
-const pState = (def, ref) => { if (def == null || !ref) return ['', '–']; if (def <= 0) return ['full', 'Full']; const f = def / ref; return f >= .9 ? ['need', 'At refill point'] : f >= .6 ? ['dry', 'Drying'] : ['ok', 'OK']; };
+// same bands as Pulse: blue at or above full, green while above the refill point, red once the refill point is reached
+const pState = (def, ref) => { if (def == null || !ref) return ['', '–']; if (def <= 0) return ['full', def < 0 ? 'Wetter than full' : 'Full']; const f = def / ref; return f >= 1 ? ['need', 'Refill point reached'] : f >= .75 ? ['dry', 'Drying, irrigation coming up'] : ['ok', 'OK']; };
 function pBlock(b) { const d = PR.snap; return d && d.recommendation ? d.recommendation['Block ' + b] : null; }
 function pDays() { const d = PR.snap, r = d && d.recommendation ? Object.values(d.recommendation).find(x => x.forecast) : null; return r ? Object.keys(r.forecast) : []; }
 function pRate(b) { const f = BLK[b] && BLK[b][1], a = BLK[b] && BLK[b][0]; if (f && a) return [f / (a * 10), false]; const o = [1, 2, 3, 4, 5].map(x => BLK[x][1] / (BLK[x][0] * 10)); return [o.reduce((p, q) => p + q, 0) / o.length, true]; }

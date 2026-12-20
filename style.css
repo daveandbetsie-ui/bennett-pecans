@@ -157,3 +157,4 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .prod .pt{grid-column:1/2}.prod .calc{grid-column:2/-1;align-self:center;margin:0}.calc.warnc{color:#b3261e;font-weight:600}.calc.okc{color:#2e7d32;font-weight:600}
 .ordt{margin:8px 0}.ordt h4{margin:6px 0}.ordt .scroll{max-height:none}details summary{cursor:pointer;padding:6px 0}
 .ordt td{vertical-align:top}
+.pv.dry{border-left-color:#9ccc65}.pv.dry em{color:#558b2f}
