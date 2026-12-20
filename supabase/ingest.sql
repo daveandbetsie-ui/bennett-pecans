@@ -1,6 +1,6 @@
 -- Lets the daily Pulse reading write rainfall and irrigation figures, and nothing else.
 create table if not exists public.irr_log (
-  irr_date date, block int, amount numeric, unit text default 'm3', note text,
+  irr_date date, block int, amount numeric, unit text default 'L/tree', note text,
   created_at timestamptz default now(), primary key (irr_date, block));
 alter table public.irr_log enable row level security;
 drop policy if exists "signed in" on public.irr_log;
@@ -25,7 +25,7 @@ begin
       on conflict (rain_date) do update set mm = excluded.mm, note = excluded.note; n := n + 1;
   end loop;
   for x in select * from jsonb_array_elements(coalesce(irr, '[]')) loop
-    insert into public.irr_log (irr_date, block, amount, note) values ((x->>'d')::date, (x->>'b')::int, (x->>'v')::numeric, 'Pulse')
+    insert into public.irr_log (irr_date, block, amount, note) values ((x->>'d')::date, (x->>'b')::int, (x->>'v')::numeric, 'Pulse flow meter, litres per tree')
       on conflict (irr_date, block) do update set amount = excluded.amount; n := n + 1;
   end loop;
   return n || ' saved';
