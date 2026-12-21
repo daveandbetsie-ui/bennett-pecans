@@ -367,33 +367,40 @@ $('#fo').addEventListener('click', e => { const b = e.target.closest('button'); 
 
 /* ---------- ready-made spray jobs with a tank counter ---------- */
 const JOBS = [{ id: 'dra006-2026-12', name: 'Weed & grass under the trees (DRA006, Dec 2026)', cat: 'W', target: 'Weeds and grass under the trees', where: 'both',
-  ha: 11.2, lha: 400, speed: 5.5, t100: 65, equip: 'kubota', note: 'Kubota boom, 5 red 110-04 tips, 2 m strip each side of the row (56 km of driving), full pump pressure 2.8 bar.',
+  ha: 11.2, flow: 7.35, width: 2, speeds: [5.5, 6, 6.5, 7, 7.5], speed: 5.5, equip: 'kubota', note: 'Kubota boom, 5 red 110-04 tips (7.35 L/min measured), 2 m strip each side of the row (56 km of driving), full pump pressure 2.8 bar.',
   rates: [{ p: 'Symphony 500WP', r: 0.4, u: 'kg' }, { p: 'Select 120 EC', r: 2, u: 'L' }, { p: 'Strim 960', r: 2, u: 'L' }, { p: 'Summit Super', r: 0.5, u: 'L' }] }];
 const jobApps = j => rows.apps.filter(a => a.rig && a.rig.job === j.id);
 const fmtQ = (v, u) => u === 'kg' && v < 1 ? Math.round(v * 1000) + ' g' : (Math.round(v * 100) / 100) + ' ' + u;
+const JOBSET = {}; // tank size and speed chosen on this phone, this session (tank size always starts at 500 L)
+const jobSet = j => JOBSET[j.id] || (JOBSET[j.id] = { tl: 500, sp: j.speed });
+const lhaAt = (j, sp) => Math.round(j.flow * 600 / (sp * j.width));
 function drawJobs() { const el = $('#jobl'); if (!el) return;
   el.innerHTML = JOBS.map(j => { const A = jobApps(j), T = A.filter(a => !a.rig.finished).sort((a, b) => String(a.created_at || a.app_date).localeCompare(String(b.created_at || b.app_date))), fin = A.find(a => a.rig.finished);
-    const tl = +store.get('jobtank_' + j.id, 500), perHa = tl / j.lha, planned = Math.round(j.ha * j.lha / tl * 10) / 10;
-    const water = T.reduce((s, a) => s + (+a.rig.tank_l || 0), 0), haDone = water / j.lha;
+    const S = jobSet(j), tl = S.tl, sp = S.sp, lha = lhaAt(j, sp), perHa = tl / lha, planned = Math.round(j.ha * lha / tl * 10) / 10, t100 = Math.round(360 / sp);
+    const water = T.reduce((s, a) => s + (+a.rig.tank_l || 0), 0), haDone = T.reduce((s, a) => s + (+a.rig.ha || 0), 0);
+    const used = j.rates.map(r => T.reduce((s, a) => { const p = (a.products || []).find(x => x.p === r.p); return s + (p ? +p.per_tank || 0 : 0); }, 0));
     const mix = j.rates.map(r => `<tr><td>${esc(r.p)}</td><td><b>${fmtQ(r.r * perHa, r.u)}</b></td></tr>`).join('');
-    let check = ''; if (T.length) { const ha = fin ? (+fin.rig.ha || j.ha) : j.ha, lha = water / ha, d = (lha - j.lha) / j.lha * 100, ok = Math.abs(d) <= 10;
-      check = `<div class="${fin ? (ok ? 'ok' : 'warn') : ''} small" style="margin-top:6px">${fin ? '<b>Job finished.</b> ' : '<b>So far:</b> '}${T.length} tank${T.length > 1 ? 's' : ''} = ${Math.round(water).toLocaleString('en-ZA')} L of water${fin ? ` over ${rF1(ha)} ha = <b>${Math.round(lha)} L/ha</b> (planned ${j.lha}). ` + (ok ? '✓ Within 10% of plan: the right amount of product went on.' : d > 0 ? `⚠ ${Math.round(d)}% more than planned: about ${Math.round(d)}% too much product per hectare. Check driving speed and nozzles before the next spray.` : `⚠ ${Math.round(-d)}% less than planned: about ${Math.round(-d)}% too little product per hectare, or part of the area was missed.`) : `, enough for about ${rF1(haDone)} of ${j.ha} ha. Planned: about ${planned} tanks of ${tl} L.`}</div>`
-        + (fin ? `<div class="small">Product used: ${j.rates.map(r => esc(r.p) + ' ' + fmtQ(r.r * water / j.lha, r.u)).join(', ')}.</div>` : ''); }
+    let check = ''; if (T.length) { const ha = fin ? (+fin.rig.ha || j.ha) : j.ha, d = (used[0] / ha - j.rates[0].r) / j.rates[0].r * 100, ok = Math.abs(d) <= 10;
+      check = `<div class="${fin ? (ok ? 'ok' : 'warn') : ''} small" style="margin-top:6px">${fin ? '<b>Job finished.</b> ' : '<b>So far:</b> '}${T.length} tank${T.length > 1 ? 's' : ''} = ${Math.round(water).toLocaleString('en-ZA')} L of water`
+        + (fin ? ` over ${rF1(ha)} ha. Product put on: <b>${fmtQ(used[0] / ha, j.rates[0].u)} ${esc(j.rates[0].p)} per ha</b> (programme ${j.rates[0].r} ${j.rates[0].u}). ` + (ok ? '✓ Within 10% of the programme: the right amount went on.' : d > 0 ? `⚠ About ${Math.round(d)}% too much product per hectare. Check driving speed and nozzles before the next spray.` : `⚠ About ${Math.round(-d)}% too little product per hectare, or part of the area was missed.`)
+          : `, enough for about ${rF1(haDone)} of ${j.ha} ha. At this speed: about ${planned} tanks of ${tl} L for the job.`) + `</div>`
+        + (fin ? `<div class="small">Product used: ${j.rates.map((r, i) => esc(r.p) + ' ' + fmtQ(used[i], r.u)).join(', ')}.</div>` : ''); }
     return `<div class="plan"><h4>${esc(j.name)}</h4><div class="small muted">${esc(j.note)}</div>
-      <div class="cols" style="margin-top:6px"><label>Tank size<select data-jt="${j.id}">${[400, 500, 600].map(v => `<option ${v === tl ? 'selected' : ''} value="${v}">${v} L</option>`).join('')}</select></label>
-      <div class="small"><b>Drive ${j.speed} km/h</b> (100 m in ${j.t100} s)<br>${j.lha} L water per ha<br>Planned: about ${planned} tanks</div></div>
-      <table class="tbl" style="margin-top:6px"><tr><th>Per ${tl} L tank</th><th>Amount</th></tr>${mix}</table>
+      <div class="cols" style="margin-top:6px"><label>I will drive at<select data-jsp="${j.id}">${j.speeds.map(v => `<option ${v === sp ? 'selected' : ''} value="${v}">${v} km/h</option>`).join('')}</select></label>
+      <label>Tank size<select data-jt="${j.id}">${[400, 500, 600].map(v => `<option ${v === tl ? 'selected' : ''} value="${v}">${v} L</option>`).join('')}</select></label></div>
+      <div class="small" style="margin-top:4px"><b>${sp} km/h = 100 m in ${t100} seconds</b> · ${lha} L water per ha · about <b>${planned} tanks</b> of ${tl} L for the job</div>
+      <table class="tbl" style="margin-top:6px"><tr><th>Mix per ${tl} L tank at ${sp} km/h</th><th>Amount</th></tr>${mix}</table>
       <div style="margin:8px 0 2px;font-size:20px"><b>Tanks done: ${T.length}</b> <span class="small muted">of about ${planned}</span></div>
       ${fin ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jadd="${j.id}">+1 tank done</button>${T.length ? `<button class="btn alt" data-jundo="${j.id}">Undo last</button><button class="btn alt" data-jfin="${j.id}">Job finished: check it</button>` : ''}</div>`}
-      ${T.length ? `<details class="small"><summary>Tank log</summary>${T.map((a, i) => `<div>Tank ${i + 1}: ${esc(a.app_date)} · ${esc(a.rig.tank_l)} L${a.applied_by ? ' · ' + esc(a.applied_by) : ''}</div>`).join('')}</details>` : ''}
+      ${T.length ? `<details class="small"><summary>Tank log</summary>${T.map((a, i) => `<div>Tank ${i + 1}: ${esc(a.app_date)} · ${esc(a.rig.tank_l)} L${a.rig.speed ? ' at ' + esc(a.rig.speed) + ' km/h' : ''}${a.applied_by ? ' · ' + esc(a.applied_by) : ''}</div>`).join('')}</details>` : ''}
       ${check}${fin ? `<button class="btn alt sm" data-jreopen="${j.id}" style="margin-top:6px">Reopen job</button>` : ''}</div>`; }).join(''); }
-$('#jobl').addEventListener('change', e => { const t = e.target.closest('[data-jt]'); if (t) { store.set('jobtank_' + t.dataset.jt, +t.value); drawJobs(); } });
+$('#jobl').addEventListener('change', e => { let t; if ((t = e.target.closest('[data-jt]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jt)).tl = +t.value; drawJobs(); } if ((t = e.target.closest('[data-jsp]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jsp)).sp = +t.value; drawJobs(); } });
 $('#jobl').addEventListener('click', e => { let b; const job = id => JOBS.find(j => j.id === id);
-  if ((b = e.target.closest('[data-jadd]'))) { const j = job(b.dataset.jadd), tl = +store.get('jobtank_' + j.id, 500), f = tl / j.lha; const n = jobApps(j).filter(a => !a.rig.finished).length + 1;
+  if ((b = e.target.closest('[data-jadd]'))) { const j = job(b.dataset.jadd), S = jobSet(j), tl = S.tl, lha = lhaAt(j, S.sp), f = tl / lha; const n = jobApps(j).filter(a => !a.rig.finished).length + 1;
     let by = store.get('jobby', ''); if (!by) { by = (prompt('Who is spraying? (name, saved for next time)') || '').trim(); store.set('jobby', by); }
     queue('apps', 'insert', { id: uuid(), app_date: today(), type: j.cat, area: j.where, blocks: [], target: j.target, applied_by: by, note: `${j.name}: tank ${n}`,
       products: j.rates.map(r => ({ p: r.p, rate: String(r.r), unit: r.u + '/ha', per_tank: String(Math.round(r.r * f * 1000) / 1000), cat: j.cat, on: 'ground', target: j.target })),
-      water: String(j.lha), rig: { job: j.id, equip: j.equip, tank_l: tl, tanks: 1, ha: Math.round(f * 1000) / 1000 } });
+      water: String(lha), rig: { job: j.id, equip: j.equip, tank_l: tl, tanks: 1, speed: S.sp, lha, ha: Math.round(f * 1000) / 1000 } });
     b.textContent = 'Saved'; return; }
   if ((b = e.target.closest('[data-jundo]')) && confirmOnce(b, 'Tap again to undo the last tank')) { const j = job(b.dataset.jundo); const T = jobApps(j).filter(a => !a.rig.finished).sort((a, c) => String(a.created_at || '').localeCompare(String(c.created_at || ''))); const last = T[T.length - 1]; if (last) queue('apps', 'delete', { id: last.id }); return; }
   if ((b = e.target.closest('[data-jfin]'))) { const j = job(b.dataset.jfin); const ha = parseFloat((prompt(`Area actually sprayed, in hectares (whole job = ${j.ha} ha):`, String(j.ha)) || '').replace(',', '.')); if (!isFinite(ha) || ha <= 0) return;
