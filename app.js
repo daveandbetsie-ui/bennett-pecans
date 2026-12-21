@@ -367,8 +367,8 @@ $('#fo').addEventListener('click', e => { const b = e.target.closest('button'); 
 
 /* ---------- ready-made spray jobs with a tank counter ---------- */
 const JOBS = [{ id: 'dra006-2026-12', name: 'Weed & grass under the trees (DRA006, Dec 2026)', cat: 'W', target: 'Weeds and grass under the trees', where: 'both',
-  ha: 11.2, flow: 7.35, width: 2, speeds: [5.5, 6, 6.5, 7, 7.5], speed: 5.5, equip: 'kubota', note: 'Kubota boom, 5 red 110-04 tips (7.35 L/min measured), 2 m strip each side of the row (56 km of driving), full pump pressure 2.8 bar.',
-  rates: [{ p: 'Symphony 500WP', r: 0.4, u: 'kg' }, { p: 'Galant', r: 1.5, u: 'L' }, { p: 'Strim 960', r: 2, u: 'L' }, { p: 'Summit Super', r: 0.5, u: 'L' }] }];
+  ha: 11.2, flow: 7.35, width: 2, speeds: [5.5, 6, 6.5, 7, 7.5], speed: 5.5, equip: 'kubota', note: 'Kubota boom, 5 red 110-04 tips (7.35 L/min measured), 2 m strip each side of the row (56 km of driving), full pump pressure 2.8 bar. Strim cut to 1.75 L/ha: only 20 L on hand (19.6 L for 11.2 ha).',
+  rates: [{ p: 'Symphony 500WP', r: 0.4, u: 'kg' }, { p: 'Galant', r: 1.5, u: 'L' }, { p: 'Strim 960', r: 1.75, u: 'L' }, { p: 'Summit Super', r: 0.5, u: 'L' }] }];
 const jobApps = j => rows.apps.filter(a => a.rig && a.rig.job === j.id);
 const fmtQ = (v, u) => u === 'kg' && v < 1 ? Math.round(v * 1000) + ' g' : (Math.round(v * 100) / 100) + ' ' + u;
 const JOBSET = {}; // tank size and speed chosen on this phone, this session (tank size always starts at 500 L)
