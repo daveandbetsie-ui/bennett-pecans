@@ -479,13 +479,28 @@ const passLabel = (it, pl) => { const P = it.products || []; const k = [...new S
   return `${pl ? pl.title : 'Plan'} · ${it.seq}: ${k}`; };
 function fillPick() { const sel = $('#afpick'); if (!sel) return; const cur = AF.dataset.planItem || sel.value; const open = rows.plans.filter(p => p.status === 'open');
   const opts = open.flatMap(pl => rows.plan_items.filter(i => i.plan_id === pl.id && i.status !== 'done').sort((a, b) => a.seq - b.seq).map(i => `<option value="${esc(i.id)}">${esc(passLabel(i, pl))}</option>`));
-  sel.innerHTML = '<option value="">Not from a plan</option>' + JOBS.map(j => `<option value="job:${j.id}">Spray job: ${esc(j.name)}</option>`).join('') + opts.join(''); sel.value = cur; if (sel.value !== cur) sel.value = ''; }
+  const R = rows.plans.filter(p => p.status === 'recipe').sort((a, b) => String(a.title).localeCompare(String(b.title)));
+  sel.innerHTML = '<option value="">Not from a plan</option>' + (R.length ? '<optgroup label="Saved sprays">' + R.map(r => `<option value="rec:${esc(r.id)}">${esc(r.title)}</option>`).join('') + '</optgroup>' : '') + JOBS.map(j => `<option value="job:${j.id}">Spray job: ${esc(j.name)}</option>`).join('') + opts.join(''); sel.value = cur; if (sel.value !== cur) sel.value = ''; }
 function loadPass(id) { const it = rows.plan_items.find(i => i.id === id), pl = it && rows.plans.find(p => p.id === it.plan_id); const f = AF; if (!it) return;
   f.reset(); f.date.value = today(); const ws = [...new Set((it.products || []).map(p => p.where || 'both'))]; f.where.value = ws.length === 1 ? ws[0] : 'both'; $('#bl').hidden = true;
   fillSecs($('#secs'), (it.products || []).map(p => ({ ...p, cat: p.cat || it.cat }))); f.equip.value = (it.products || []).every(p => p.cat === 'G') ? 'spreader' : store.get('equip', 'bakkie'); f.tank.value = store.get('tank', '600'); if (it.water) f.pwater.value = it.water; setHa();
   f.note.value = `${pl ? pl.title + ', ' : ''}pass ${it.seq}${ws.length > 1 ? ' (' + (it.products || []).map(p => p.p + ': ' + whereName(p.where)).join('; ') + ')' : ''}`;
   f.dataset.planItem = it.id; fillPick(); $('#afpick').value = it.id; $('#afplan').hidden = false; $('#afplan').textContent = `Spraying pass ${it.seq} of "${pl ? pl.title : 'plan'}". Put in how much of each product goes into a tank, spray, then add the tanks sprayed and Save.`; rigCalc(); saveDraft(); }
-$('#afpick').addEventListener('change', e => { e.stopPropagation(); if (e.target.value.startsWith('job:')) { e.target.value = ''; $('#jobs').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } if (e.target.value) loadPass(e.target.value); else { delete AF.dataset.planItem; $('#afplan').hidden = true; saveDraft(); } });
+$('#afpick').addEventListener('change', e => { e.stopPropagation(); $('#afrec').hidden = !e.target.value.startsWith('rec:'); if (e.target.value.startsWith('rec:')) { loadRecipe(e.target.value.slice(4)); return; } if (e.target.value.startsWith('job:')) { e.target.value = ''; $('#jobs').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } if (e.target.value) loadPass(e.target.value); else { delete AF.dataset.planItem; $('#afplan').hidden = true; saveDraft(); } });
+/* saved sprays: a named mix kept for later (stored as a plan marked 'recipe') */
+function loadRecipe(id) { const r = rows.plans.find(p => p.id === id); if (!r || !r.rec) return; const c = r.rec;
+  delete AF.dataset.planItem; $('#afplan').hidden = true; AF.date.value = today();
+  if (c.where) { AF.where.value = c.where; $('#bl').hidden = c.where !== 'blocks'; } if (c.blocks) AF.blocks.value = c.blocks;
+  if (c.equip) AF.equip.value = c.equip; if (c.tank) { if (![...AF.tank.options].some(o => o.value === String(c.tank))) AF.tank.value = 'other', AF.tanko.value = c.tank; else AF.tank.value = String(c.tank); } if (c.pwater) AF.pwater.value = c.pwater;
+  fillSecs($('#secs'), c.products || []); setHa(); if (c.blocks) AF.ha.value = haOf(AF.where.value, AF.blocks.value) || ''; rigCalc(); saveDraft();
+  $('#afdraft').hidden = false; $('#afdraft').textContent = `Loaded "${r.title}". Check the rates, fill in what goes into each tank, then Save.`; }
+$('#afsave').onclick = () => { const P = readSecs($('#secs')).map(({ per_tank, ...p }) => p); if (!P.length) { $('#am').textContent = 'Add the products first.'; return; }
+  const name = (prompt('Name for this spray (e.g. "Scab spray, Tilt + Score"):') || '').trim(); if (!name) return;
+  const old = rows.plans.find(p => p.status === 'recipe' && String(p.title).toLowerCase() === name.toLowerCase());
+  const rec = { products: P, where: AF.where.value, blocks: AF.blocks.value, equip: AF.equip.value, tank: AF.tank.value === 'other' ? AF.tanko.value : AF.tank.value, pwater: AF.pwater.value };
+  if (old) queue('plans', 'update', { id: old.id, rec, plan_date: today() }); else queue('plans', 'insert', { id: uuid(), title: name, source: 'Saved spray', plan_date: today(), status: 'recipe', rec });
+  $('#am').textContent = `Saved as "${name}". Pick it next time under "Which spray is this?".`; };
+$('#afrecdel').onclick = e => { const v = $('#afpick').value; if (!v.startsWith('rec:') || !confirmOnce(e.target, 'Tap again to delete this saved spray')) return; queue('plans', 'delete', { id: v.slice(4) }); $('#afpick').value = ''; $('#afrec').hidden = true; };
 function rigOf() { const e = AF.equip.value; return TANKED(e) ? { equip: e, tank_l: tankL(), tanks: rNum(AF.tanks.value), ha: rNum(AF.ha.value) } : { equip: e, ha: rNum(AF.ha.value) }; }
 AF.where.onchange = e => $('#bl').hidden = e.target.value !== 'blocks';
 AF.date.value = today(); $('#rf').date.value = today();
@@ -498,7 +513,7 @@ AF.onsubmit = e => { e.preventDefault(); const f = e.target; const products = re
 /* ---------- plans (fertiliser, disease, insect and weed programmes) ---------- */
 const KINDS = [['G', 'Granular'], ['F', 'Foliar nutrition'], ['L', 'Fertigation'], ['D', 'Disease'], ['I', 'Insects / pests'], ['W', 'Weeds & grass']];
 const whereName = w => w === 'both' || !w ? 'P1 + P2' : w;
-function drawPlans() { const el = $('#planl'); if (!el) return; const P = [...rows.plans].sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || String(b.plan_date).localeCompare(String(a.plan_date)));
+function drawPlans() { const el = $('#planl'); if (!el) return; const P = [...rows.plans.filter(p => p.status !== 'recipe')].sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || String(b.plan_date).localeCompare(String(a.plan_date)));
   if (!P.length) { el.innerHTML = '<p class="muted small">No plans yet. Tap "New plan", or import a Shortlands workbook under Leaf sap to start from its recommendation.</p>'; return; }
   el.innerHTML = P.map(pl => { const I = rows.plan_items.filter(i => i.plan_id === pl.id).sort((a, b) => a.seq - b.seq || String(a.cat).localeCompare(b.cat)); const nd = I.filter(i => i.status === 'done').length; const nxt = I.find(i => i.status !== 'done');
     return `<div class="plan"><h4>${esc(pl.title || 'Plan')}</h4><div class="small muted">${esc(pl.source || '')} · ${esc(pl.plan_date || '')} · ${nd} of ${I.length} passes done${pl.status !== 'open' ? ' · closed' : ''}${pl._pending ? ' · waiting to send' : ''}</div>${pl.note ? `<div class="small" style="margin-top:4px">${esc(pl.note)}</div>` : ''}

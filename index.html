@@ -130,6 +130,7 @@
   <div class="panel"><h3>Log an application</h3><p class="small panel" id="afplan" hidden></p>
   <form class="f" id="af">
     <label>Which spray is this?<select id="afpick"><option value="">Not from a plan</option></select></label>
+    <p class="small" id="afrec" hidden><button type="button" class="btn alt sm" id="afrecdel">Delete this saved spray</button></p>
     <p class="small ok" id="afdraft" hidden></p>
     <div class="cols"><label>Date<input type="date" name="date" required></label>
     <label>Where<select name="where"><option value="both">P1 and P2</option><option value="P1">P1 only</option><option value="P2">P2 only</option><option value="blocks">Selected blocks</option></select></label></div>
@@ -140,6 +141,7 @@
       <div id="rigcalc" class="small"></div></div>
     <p class="small muted" style="margin:0">One application = one tank mix or one spreading. Add a section for each kind of product going on together.</p>
     <div id="secs"></div>
+    <button type="button" class="btn alt sm" id="afsave" style="margin:4px 0 8px">Save these products as a named spray</button>
     <div class="cols"><label>Water (L/ha)<input name="water" inputmode="decimal"></label><label>Applied by<input name="by"></label></div>
     <label>Notes<textarea name="note" rows="2"></textarea></label>
     <button class="btn" type="submit">Save application</button><button class="btn alt" type="button" id="afclear" style="margin-top:6px">Clear form</button><p class="small" id="am" role="status"></p>
