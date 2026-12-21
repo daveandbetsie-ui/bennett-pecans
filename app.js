@@ -350,7 +350,7 @@ $('#lo').addEventListener('click', e => { const b = e.target.closest('button'); 
 const buildHist = () => { const m = new Map(); ORCH.forEach(o => D.leaf[o].recs.forEach(r => r.a.forEach(([d, rate]) => { const k = d + o + r.sec; if (!m.has(k)) m.set(k, { app_date: d, area: o, type: r.sec, products: [], src: 'sheet' }); m.get(k).products.push({ p: r.p, rate, unit: 'kg or L/ha' }); })));
   const out = [], k2 = new Map(); [...m.values()].forEach(a => { const sig = a.app_date + a.type + JSON.stringify(a.products); if (k2.has(sig)) k2.get(sig).area = 'both'; else { k2.set(sig, a); out.push(a); } }); return out; };
 let HIST = buildHist();
-const allApps = () => { const have = new Set(rows.apps.map(a => a.app_date + a.area + a.type)); return [...rows.apps, ...HIST.filter(h => !have.has(h.app_date + h.area + h.type))].sort((a, b) => String(b.app_date).localeCompare(String(a.app_date))); };
+const allApps = () => { const have = new Set(rows.apps.map(a => a.app_date + a.area + a.type)); return [...rows.apps.filter(a => !(a.rig && a.rig.finished)), ...HIST.filter(h => !have.has(h.app_date + h.area + h.type))].sort((a, b) => String(b.app_date).localeCompare(String(a.app_date))); };
 const appliesTo = (a, t) => a.area === 'both' || a.area === t.o || (a.area === 'blocks' && (a.blocks || []).includes(t.b));
 let fo_ = 'all';
 const ACAT = { M: 'Combined', G: 'Granular', F: 'Foliar nutrition', L: 'Fertigation', D: 'Disease', I: 'Insects / pests', W: 'Weeds & grass' };
@@ -364,6 +364,42 @@ function drawFeed() { const L2 = allApps().filter(a => fo_ === 'all' || a.area =
   $('#plist')?.remove(); document.body.insertAdjacentHTML('beforeend', `<datalist id="plist">${[...new Set([...lp.keys(), ...SAPA.map(x => x.product)])].sort().map(o => `<option value="${esc(o)}">`).join('')}</datalist>`); }
 $('#fl').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; if (!confirmOnce(b, 'Tap again to delete')) return; queue('apps', 'delete', { id: b.dataset.del }); });
 $('#fo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fo_ = b.dataset.o; $$('#fo button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawFeed(); });
+
+/* ---------- ready-made spray jobs with a tank counter ---------- */
+const JOBS = [{ id: 'dra006-2026-12', name: 'Weed & grass under the trees (DRA006, Dec 2026)', cat: 'W', target: 'Weeds and grass under the trees', where: 'both',
+  ha: 11.2, lha: 400, speed: 5.5, t100: 65, equip: 'kubota', note: 'Kubota boom, 5 red 110-04 tips, 2 m strip each side of the row (56 km of driving), full pump pressure 2.8 bar.',
+  rates: [{ p: 'Symphony 500WP', r: 0.4, u: 'kg' }, { p: 'Select 120 EC', r: 2, u: 'L' }, { p: 'Strim 960', r: 2, u: 'L' }, { p: 'Summit Super', r: 0.5, u: 'L' }] }];
+const jobApps = j => rows.apps.filter(a => a.rig && a.rig.job === j.id);
+const fmtQ = (v, u) => u === 'kg' && v < 1 ? Math.round(v * 1000) + ' g' : (Math.round(v * 100) / 100) + ' ' + u;
+function drawJobs() { const el = $('#jobl'); if (!el) return;
+  el.innerHTML = JOBS.map(j => { const A = jobApps(j), T = A.filter(a => !a.rig.finished).sort((a, b) => String(a.created_at || a.app_date).localeCompare(String(b.created_at || b.app_date))), fin = A.find(a => a.rig.finished);
+    const tl = +store.get('jobtank_' + j.id, 500), perHa = tl / j.lha, planned = Math.round(j.ha * j.lha / tl * 10) / 10;
+    const water = T.reduce((s, a) => s + (+a.rig.tank_l || 0), 0), haDone = water / j.lha;
+    const mix = j.rates.map(r => `<tr><td>${esc(r.p)}</td><td><b>${fmtQ(r.r * perHa, r.u)}</b></td></tr>`).join('');
+    let check = ''; if (T.length) { const ha = fin ? (+fin.rig.ha || j.ha) : j.ha, lha = water / ha, d = (lha - j.lha) / j.lha * 100, ok = Math.abs(d) <= 10;
+      check = `<div class="${fin ? (ok ? 'ok' : 'warn') : ''} small" style="margin-top:6px">${fin ? '<b>Job finished.</b> ' : '<b>So far:</b> '}${T.length} tank${T.length > 1 ? 's' : ''} = ${Math.round(water).toLocaleString('en-ZA')} L of water${fin ? ` over ${rF1(ha)} ha = <b>${Math.round(lha)} L/ha</b> (planned ${j.lha}). ` + (ok ? '✓ Within 10% of plan: the right amount of product went on.' : d > 0 ? `⚠ ${Math.round(d)}% more than planned: about ${Math.round(d)}% too much product per hectare. Check driving speed and nozzles before the next spray.` : `⚠ ${Math.round(-d)}% less than planned: about ${Math.round(-d)}% too little product per hectare, or part of the area was missed.`) : `, enough for about ${rF1(haDone)} of ${j.ha} ha. Planned: about ${planned} tanks of ${tl} L.`}</div>`
+        + (fin ? `<div class="small">Product used: ${j.rates.map(r => esc(r.p) + ' ' + fmtQ(r.r * water / j.lha, r.u)).join(', ')}.</div>` : ''); }
+    return `<div class="plan"><h4>${esc(j.name)}</h4><div class="small muted">${esc(j.note)}</div>
+      <div class="cols" style="margin-top:6px"><label>Tank size<select data-jt="${j.id}">${[400, 500, 600].map(v => `<option ${v === tl ? 'selected' : ''} value="${v}">${v} L</option>`).join('')}</select></label>
+      <div class="small"><b>Drive ${j.speed} km/h</b> (100 m in ${j.t100} s)<br>${j.lha} L water per ha<br>Planned: about ${planned} tanks</div></div>
+      <table class="tbl" style="margin-top:6px"><tr><th>Per ${tl} L tank</th><th>Amount</th></tr>${mix}</table>
+      <div style="margin:8px 0 2px;font-size:20px"><b>Tanks done: ${T.length}</b> <span class="small muted">of about ${planned}</span></div>
+      ${fin ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jadd="${j.id}">+1 tank done</button>${T.length ? `<button class="btn alt" data-jundo="${j.id}">Undo last</button><button class="btn alt" data-jfin="${j.id}">Job finished: check it</button>` : ''}</div>`}
+      ${T.length ? `<details class="small"><summary>Tank log</summary>${T.map((a, i) => `<div>Tank ${i + 1}: ${esc(a.app_date)} · ${esc(a.rig.tank_l)} L${a.applied_by ? ' · ' + esc(a.applied_by) : ''}</div>`).join('')}</details>` : ''}
+      ${check}${fin ? `<button class="btn alt sm" data-jreopen="${j.id}" style="margin-top:6px">Reopen job</button>` : ''}</div>`; }).join(''); }
+$('#jobl').addEventListener('change', e => { const t = e.target.closest('[data-jt]'); if (t) { store.set('jobtank_' + t.dataset.jt, +t.value); drawJobs(); } });
+$('#jobl').addEventListener('click', e => { let b; const job = id => JOBS.find(j => j.id === id);
+  if ((b = e.target.closest('[data-jadd]'))) { const j = job(b.dataset.jadd), tl = +store.get('jobtank_' + j.id, 500), f = tl / j.lha; const n = jobApps(j).filter(a => !a.rig.finished).length + 1;
+    let by = store.get('jobby', ''); if (!by) { by = (prompt('Who is spraying? (name, saved for next time)') || '').trim(); store.set('jobby', by); }
+    queue('apps', 'insert', { id: uuid(), app_date: today(), type: j.cat, area: j.where, blocks: [], target: j.target, applied_by: by, note: `${j.name}: tank ${n}`,
+      products: j.rates.map(r => ({ p: r.p, rate: String(r.r), unit: r.u + '/ha', per_tank: String(Math.round(r.r * f * 1000) / 1000), cat: j.cat, on: 'ground', target: j.target })),
+      water: String(j.lha), rig: { job: j.id, equip: j.equip, tank_l: tl, tanks: 1, ha: Math.round(f * 1000) / 1000 } });
+    b.textContent = 'Saved'; return; }
+  if ((b = e.target.closest('[data-jundo]')) && confirmOnce(b, 'Tap again to undo the last tank')) { const j = job(b.dataset.jundo); const T = jobApps(j).filter(a => !a.rig.finished).sort((a, c) => String(a.created_at || '').localeCompare(String(c.created_at || ''))); const last = T[T.length - 1]; if (last) queue('apps', 'delete', { id: last.id }); return; }
+  if ((b = e.target.closest('[data-jfin]'))) { const j = job(b.dataset.jfin); const ha = parseFloat((prompt(`Area actually sprayed, in hectares (whole job = ${j.ha} ha):`, String(j.ha)) || '').replace(',', '.')); if (!isFinite(ha) || ha <= 0) return;
+    queue('apps', 'insert', { id: uuid(), app_date: today(), type: j.cat, area: j.where, blocks: [], products: [], note: `${j.name}: job finished`, rig: { job: j.id, finished: true, ha } }); return; }
+  if ((b = e.target.closest('[data-jreopen]')) && confirmOnce(b, 'Tap again to reopen')) { const j = job(b.dataset.jreopen); jobApps(j).filter(a => a.rig.finished).forEach(a => queue('apps', 'delete', { id: a.id })); } });
+
 /* ---------- spray / application builder: one tank mix or spreading, made of sections ---------- */
 const SECS = { N: 'Fertiliser', D: 'Disease control', I: 'Insect control', W: 'Weed & grass control' };
 const HOW = { N: [['F', 'Foliar spray on the trees'], ['G', 'Granular, spread on the ground'], ['L', 'Fertigation, through the drippers']], D: [['tree', 'Sprayed on the trees'], ['ground', 'On the ground']], I: [['tree', 'Sprayed on the trees'], ['ground', 'On the ground / grass under the trees']], W: [['ground', 'On the ground around the trees']] };
@@ -398,7 +434,7 @@ function prodLines(P, fallback, badge, rig) { const G = new Map(); (P || []).for
 
 const AF = $('#af'); addSecBar($('#secs')); mkSec($('#secs'), 'N');
 /* ---------- sprayer, tanks and the check back to litres or kg per hectare ---------- */
-const EQUIP = { bakkie: 'Bakkie Sakkie', trailer: 'Trailer Pressure Sprayer', spreader: 'Fertiliser spreader', hand: 'By hand', irrigation: 'Through the irrigation' };
+const EQUIP = { kubota: 'Kubota boom, one side (2 m)', bakkie: 'Bakkie Sakkie', trailer: 'Trailer Pressure Sprayer', spreader: 'Fertiliser spreader', hand: 'By hand', irrigation: 'Through the irrigation' };
 const TANKED = e => e === 'bakkie' || e === 'trailer';
 const rNum = v => { const n = parseFloat(String(v || '').replace(',', '.')); return isFinite(n) ? n : null; };
 const rF1 = n => n == null ? '' : (Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en-ZA') : (Math.round(n * 100) / 100).toString());
@@ -436,13 +472,13 @@ const passLabel = (it, pl) => { const P = it.products || []; const k = [...new S
   return `${pl ? pl.title : 'Plan'} · ${it.seq}: ${k}`; };
 function fillPick() { const sel = $('#afpick'); if (!sel) return; const cur = AF.dataset.planItem || sel.value; const open = rows.plans.filter(p => p.status === 'open');
   const opts = open.flatMap(pl => rows.plan_items.filter(i => i.plan_id === pl.id && i.status !== 'done').sort((a, b) => a.seq - b.seq).map(i => `<option value="${esc(i.id)}">${esc(passLabel(i, pl))}</option>`));
-  sel.innerHTML = '<option value="">Not from a plan</option>' + opts.join(''); sel.value = cur; if (sel.value !== cur) sel.value = ''; }
+  sel.innerHTML = '<option value="">Not from a plan</option>' + JOBS.map(j => `<option value="job:${j.id}">Spray job: ${esc(j.name)}</option>`).join('') + opts.join(''); sel.value = cur; if (sel.value !== cur) sel.value = ''; }
 function loadPass(id) { const it = rows.plan_items.find(i => i.id === id), pl = it && rows.plans.find(p => p.id === it.plan_id); const f = AF; if (!it) return;
   f.reset(); f.date.value = today(); const ws = [...new Set((it.products || []).map(p => p.where || 'both'))]; f.where.value = ws.length === 1 ? ws[0] : 'both'; $('#bl').hidden = true;
   fillSecs($('#secs'), (it.products || []).map(p => ({ ...p, cat: p.cat || it.cat }))); f.equip.value = (it.products || []).every(p => p.cat === 'G') ? 'spreader' : store.get('equip', 'bakkie'); f.tank.value = store.get('tank', '600'); if (it.water) f.pwater.value = it.water; setHa();
   f.note.value = `${pl ? pl.title + ', ' : ''}pass ${it.seq}${ws.length > 1 ? ' (' + (it.products || []).map(p => p.p + ': ' + whereName(p.where)).join('; ') + ')' : ''}`;
   f.dataset.planItem = it.id; fillPick(); $('#afpick').value = it.id; $('#afplan').hidden = false; $('#afplan').textContent = `Spraying pass ${it.seq} of "${pl ? pl.title : 'plan'}". Put in how much of each product goes into a tank, spray, then add the tanks sprayed and Save.`; rigCalc(); saveDraft(); }
-$('#afpick').addEventListener('change', e => { e.stopPropagation(); if (e.target.value) loadPass(e.target.value); else { delete AF.dataset.planItem; $('#afplan').hidden = true; saveDraft(); } });
+$('#afpick').addEventListener('change', e => { e.stopPropagation(); if (e.target.value.startsWith('job:')) { e.target.value = ''; $('#jobs').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } if (e.target.value) loadPass(e.target.value); else { delete AF.dataset.planItem; $('#afplan').hidden = true; saveDraft(); } });
 function rigOf() { const e = AF.equip.value; return TANKED(e) ? { equip: e, tank_l: tankL(), tanks: rNum(AF.tanks.value), ha: rNum(AF.ha.value) } : { equip: e, ha: rNum(AF.ha.value) }; }
 AF.where.onchange = e => $('#bl').hidden = e.target.value !== 'blocks';
 AF.date.value = today(); $('#rf').date.value = today();
@@ -771,8 +807,8 @@ $('#vdf').onsubmit = async e => { e.preventDefault(); if (Date.now() > V.until) 
   V.docs.unshift(r2.data); drawPdocs(); $('#vdmsg').textContent = 'Uploaded.'; f.reset(); };
 
 /* ---------- redraw ---------- */
-function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } }
-function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); drawPlans(); fillPick(); panel(); }
+function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } if (t === 'apps') drawJobs(); }
+function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); drawPlans(); fillPick(); drawJobs(); panel(); }
 drawFeed(); drawRain(); drawDocs();
 
 /* ---------- routing ---------- */
