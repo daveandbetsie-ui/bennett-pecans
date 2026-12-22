@@ -281,7 +281,9 @@ $('#of').onsubmit = async e => { e.preventDefault(); const f = e.target; let tre
   const rec = { id: uuid(), tree: tree || null, row_id: t ? t.o + '-R' + pad(t.r) : row, cats: [...f.querySelectorAll('[name=cat]:checked')].map(x => x.value), sev: f.sev.value, note: f.note.value.trim(), photos: pendingPhotos.slice(), status: 'open', obs_date: today(), lat: lastFix ? lastFix.lat : null, lon: lastFix ? lastFix.lon : null };
   await queue('obs', 'insert', rec, pendingPhotos.slice());
   pendingPhotos = []; drawPrev(); f.reset(); f.sev.value = 'med'; $('#otree').hidden = true;
-  $('#om').textContent = navigator.onLine ? 'Saved. Everyone will see it.' : 'Saved on this phone. It will send when you have signal.'; };
+  const msg = navigator.onLine ? 'Saved. Everyone will see it.' : 'Saved on this phone. It will send when you have signal.'; $('#om').textContent = msg;
+  show('map'); toast('✓ Problem logged. ' + msg); try { if (t) pick(t, false); } catch (_) {} };
+function toast(m) { let d = $('#toast'); if (!d) { d = document.createElement('div'); d.id = 'toast'; d.style.cssText = 'position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#1f3d2b;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;z-index:9999;max-width:90vw;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3)'; document.body.append(d); } d.textContent = m; d.hidden = false; clearTimeout(d._t); d._t = setTimeout(() => d.hidden = true, 3500); }
 async function drawObs() {
   const L2 = rows.obs.filter(o => (obf_ === 'all' || (obf_ === 'done') === (o.status === 'done')) && (!$('#obc').value || (o.cats || []).includes($('#obc').value)))
     .sort((a, b) => String(b.created_at || b.obs_date).localeCompare(String(a.created_at || a.obs_date)));
