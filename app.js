@@ -271,6 +271,7 @@ const rowIds = [...new Set(T.map(t => t.o + '-R' + pad(t.r)))];
 $('#of').row.insertAdjacentHTML('beforeend', rowIds.map(r => `<option>${r}</option>`).join(''));
 let obf_ = 'open', pendingPhotos = [];
 function shrink(file) { return new Promise(res => { const img = new Image(); const u = URL.createObjectURL(file); img.onload = () => { const m = 1600, k = Math.min(1, m / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => res(b || file), 'image/jpeg', 0.8); }; img.onerror = () => { URL.revokeObjectURL(u); res(file); }; img.src = u; }); }
+$('#of').phc.onchange = e => $('#of').ph.onchange(e);
 $('#of').ph.onchange = async e => { for (const fl of e.target.files) { const b = await shrink(fl); const k = 'local:' + uuid(); await idb.put(k, b); urlCache.set('photos' + k, URL.createObjectURL(b)); pendingPhotos.push(k); } e.target.value = ''; drawPrev(); };
 function drawPrev() { $('#phprev').innerHTML = pendingPhotos.map(k => `<img src="${urlCache.get('photos' + k)}" alt="Photo to add">`).join(''); }
 $('#of').onsubmit = async e => { e.preventDefault(); const f = e.target; let tree = f.tree.value.trim() ? parseId(f.tree.value) : ''; const row = f.row.value;

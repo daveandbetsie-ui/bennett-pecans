@@ -68,7 +68,7 @@
     <label>or whole row<select name="row"><option value="">–</option></select></label></div>
     <div class="small muted">What is it?</div><div class="cats" id="ocats"></div>
     <label>How bad<select name="sev"><option value="low">Minor</option><option value="med" selected>Needs attention</option><option value="high">Urgent</option></select></label>
-    <label class="ph">📷 Add photos<input type="file" name="ph" accept="image/*" multiple></label>
+    <div class="cols"><label class="ph">📷 Take a photo<input type="file" name="phc" accept="image/*" capture="environment"></label><label class="ph">🖼️ From gallery<input type="file" name="ph" accept="image/*" multiple></label></div>
     <div id="phprev" class="phs"></div>
     <label>What you saw<textarea name="note" rows="3" placeholder="e.g. black spots on nut shucks, about a third of the tree"></textarea></label>
     <button class="btn" type="submit">Save to field log</button><p class="small" id="om" role="status"></p>
