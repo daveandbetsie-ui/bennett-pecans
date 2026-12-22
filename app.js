@@ -146,7 +146,7 @@ function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEac
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
-let map, treeLayer, issueLayer, meMarker, meCircle, mode = 'cv', sel = null, sat, follow = false, watchId = null, selRing;
+let quiet = false, lastPick = 0, map, treeLayer, issueLayer, meMarker, meCircle, mode = 'cv', sel = null, sat, follow = false, watchId = null, selRing;
 const markers = new Map();
 function initMap() {
   const rend = L.canvas({ padding: 0.3, tolerance: 6 });
@@ -159,7 +159,8 @@ function initMap() {
   treeLayer = L.layerGroup().addTo(map);
   T.forEach(t => { const m = L.circleMarker([t.lat, t.lon], { radius: 5, renderer: rend, weight: t.add ? 2 : 1, color: t.add ? '#000' : '#0006', fillOpacity: .95 }); m.on('click', () => pick(t, false)); m.addTo(treeLayer); markers.set(t.id, m); });
   (D.probes || []).forEach(p => { const m = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="probe">◆<span>B${p.block}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 800 }); m.on('click', () => probePanel(p)); m.addTo(map); });
-  issueLayer = L.layerGroup().addTo(map);
+  issueLayer = L.layerGroup().addTo(map); map.on('zoomend', issZoom);
+  map.on('click', () => { if (Date.now() - lastPick < 400) return; quiet = true; follow = false; $('#gps').classList.remove('on'); sel = null; if (map.hasLayer(selRing)) map.removeLayer(selRing); delete $('#tp').dataset.probe; $('#tp').innerHTML = '<p class="muted small" style="margin:0">Map only. Tap a tree to see it, or tap <b>◎</b> to pick up the tree nearest you again.</p>'; $('#sheet').classList.add('min'); });
   selRing = L.circleMarker([0, 0], { radius: 11, color: '#ffd400', weight: 3, fill: false, interactive: false });
   map.fitBounds(L.latLngBounds(T.map(t => [t.lat, t.lon])), { padding: [20, 20] });
   map.on('zoomend', styleTrees); map.on('dragstart', () => { if (follow) { follow = false; $('#gps').classList.remove('on'); } });
@@ -170,15 +171,25 @@ function styleTrees() { if (!map) return; const z = map.getZoom(); const r = z >
   $('#leg').innerHTML = (mode === 'blk' ? [1, 2, 3, 4, 5, 6].map(b => `<span><i style="background:${BC[b]}"></i>Block ${b}</span>`) : CV.slice(0, 3).map(c => `<span><i style="background:${c.c}"></i>${c.n}</span>`)).join('') + '<span><i style="background:none;border:2px solid #000"></i>Not in 2021 sheet</span>'; }
 $('#lyr').onclick = () => { mode = mode === 'cv' ? 'blk' : 'cv'; styleTrees(); };
 $('#sat').onclick = () => { if (map.hasLayer(sat)) map.removeLayer(sat); else sat.addTo(map); };
-function drawIssues() { if (!issueLayer) return; issueLayer.clearLayers();
-  rows.obs.filter(o => o.status !== 'done').forEach(o => { const L2 = o.tree ? [byId.get(o.tree)].filter(Boolean) : T.filter(t => t.o + '-R' + pad(t.r) === o.row_id);
-    L2.forEach(t => L.circleMarker([t.lat, t.lon], { radius: 10, color: o.sev === 'high' ? '#ff2d2d' : '#ff9800', weight: 3, fill: false, interactive: false }).addTo(issueLayer)); }); }
+const SEVC = { high: '#ff1744', med: '#ff00d4', low: '#00e5ff' }, SEVN = { high: 'Urgent', med: 'Needs attention', low: 'Minor' }, SEVR = { high: 3, med: 2, low: 1 };
+function drawIssues() { if (!issueLayer) return; issueLayer.clearLayers(); const G = new Map();
+  rows.obs.filter(o => o.status !== 'done').forEach(o => { let L2 = o.tree ? [byId.get(o.tree)].filter(Boolean) : T.filter(t => t.o + '-R' + pad(t.r) === o.row_id);
+    const lbl = o.tree ? null : L2[Math.floor(L2.length / 2)];
+    L2.forEach(t => { const g = G.get(t.id) || { t, L: [], lab: false }; g.L.push(o); if (o.tree || t === lbl) g.lab = true; G.set(t.id, g); }); });
+  G.forEach(g => { const top = g.L.reduce((a, o) => (SEVR[o.sev] || 2) > (SEVR[a.sev] || 2) ? o : a, g.L[0]), c = SEVC[top.sev] || SEVC.med;
+    L.circleMarker([g.t.lat, g.t.lon], { radius: 13, color: '#ffffff', weight: 3, fill: false, interactive: false }).addTo(issueLayer);
+    const m = L.circleMarker([g.t.lat, g.t.lon], { radius: 10, color: c, weight: 4, fillColor: c, fillOpacity: 0.45 }).addTo(issueLayer);
+    m.on('click', () => pick(g.t, false));
+    if (g.lab) { const txt = [...new Set(g.L.flatMap(o => (o.cats || []).length ? o.cats : ['Problem']))].join(', '); const nt = (g.L.find(o => o.note) || {}).note || '';
+      m.bindTooltip(`<b>${esc(txt)}</b>${g.L.length > 1 ? ` (${g.L.length})` : ''}<br>${esc(SEVN[top.sev] || '')}${nt ? ' · ' + esc(nt.length > 40 ? nt.slice(0, 40) + '…' : nt) : ''}`, { permanent: true, direction: 'top', offset: [0, -12], className: 'isslbl' }); } });
+  issZoom(); }
+function issZoom() { if (map) map.getContainer().classList.toggle('isszoom', map.getZoom() >= 19); }
 function centerOn(ll, z) { map.setView(ll, z ?? map.getZoom(), { animate: false }); const h = Math.max($('#sheet').offsetHeight, $('#map').offsetHeight * 0.5); map.panBy([0, h / 2], { animate: false }); }
-function pick(t, center) { sel = t; selRing.setLatLng([t.lat, t.lon]).addTo(map); if (center) centerOn([t.lat, t.lon], Math.max(map.getZoom(), 19)); panel(); }
+function pick(t, center) { lastPick = Date.now(); quiet = false; $('#sheet').classList.remove('min'); sel = t; selRing.setLatLng([t.lat, t.lon]).addTo(map); if (center) centerOn([t.lat, t.lon], Math.max(map.getZoom(), 19)); panel(); }
 
 /* GPS */
 let lastFix = null;
-$('#gps').onclick = () => {
+$('#gps').onclick = () => { quiet = false; $('#sheet').classList.remove('min');
   if (!('geolocation' in navigator)) { $('#here').hidden = false; $('#here').textContent = 'This phone does not share its location with the browser.'; return; }
   follow = true; $('#gps').classList.add('on');
   if (lastFix) centerOn([lastFix.lat, lastFix.lon], Math.max(map.getZoom(), 19));
@@ -195,6 +206,7 @@ function onFix(p) {
   const h = $('#here'); h.hidden = false;
   if (bd > 60) { h.innerHTML = `You're about ${Math.round(bd)} m from the nearest tree (GPS ±${Math.round(acc)} m).`; return; }
   h.innerHTML = `Nearest tree <b>${best.id}</b>, ${Math.round(bd)} m away · ${CV[best.cv].n} · GPS ±${Math.round(acc)} m`;
+  if (quiet) return;
   if (!sel || sel._auto || follow) { best._auto = true; if (sel !== best) pick(best, false); }
 }
 
@@ -206,13 +218,16 @@ function panel() {
   const ob = rows.obs.filter(o => o.tree === t.id || o.row_id === t.o + '-R' + pad(t.r));
   const ap = allApps().filter(a => appliesTo(a, t)).slice(0, 3);
   $('#tp').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="tid">${t.id}</div><div class="muted small">${t.code} · no. ${String(t.i).padStart(4, '0')}</div></div><button class="btn go" id="logHere">Log a problem</button></div>
+  ${(() => { const op = ob.filter(o => o.status !== 'done'); return op.length ? `<div class="openiss"><h3 style="margin-top:0">Open problems (${op.length})</h3>` + op.map(o => `<div class="oi" style="border-left:5px solid ${SEVC[o.sev] || SEVC.med}"><div><b>${esc((o.cats || []).join(', ') || 'Problem')}</b> · ${esc(SEVN[o.sev] || '')}${o.row_id && !o.tree ? ' · whole row' : ''}</div><div class="small muted">${esc(o.obs_date)}</div>${o.note ? `<div class="small">${esc(o.note)}</div>` : ''}${(o.photos || []).length ? `<div class="phs" data-pph="${esc(o.id)}"></div>` : ''}<div class="cols" style="margin-top:6px"><input class="pfx" data-pfx="${esc(o.id)}" placeholder="What was done (optional)"><button class="btn alt" data-pres="${esc(o.id)}">Mark resolved</button></div></div>`).join('') + '</div>' : ''; })()}
   <dl class="kv"><dt>Cultivar</dt><dd>${CV[t.cv].n}${t.add ? ' (assumed; not in 2021 sheet)' : ''}</dd><dt>Orchard</dt><dd>${t.o}, planted Aug ${YR[t.o]}</dd><dt>Row / tree</dt><dd>Row ${t.r} (${nb} trees), tree ${t.t} from the west</dd><dt>Irrigation</dt><dd>Block ${t.b}</dd></dl>
-  ${ob.length ? '<h3>Field log</h3>' + ob.slice(0, 5).map(o => `<div class="small" style="margin:4px 0"><b>${esc(o.obs_date)}</b> ${esc((o.cats || []).join(', '))}${o.status === 'done' ? ' (resolved)' : ''}${o.row_id && !o.tree ? ' (whole row)' : ''}: ${esc(o.note || '')}</div>`).join('') : ''}
+  ${ob.filter(o => o.status === 'done').length ? '<h3>Resolved problems</h3>' + ob.filter(o => o.status === 'done').slice(0, 3).map(o => `<div class="small" style="margin:4px 0"><b>${esc(o.obs_date)}</b> ${esc((o.cats || []).join(', '))}${o.row_id && !o.tree ? ' (whole row)' : ''}: ${esc(o.note || '')}${o.fix ? ' · fixed: ' + esc(o.fix) : ''}</div>`).join('') : ''}
   ${ap.length ? '<h3>Recent feeding</h3>' + ap.map(a => `<div class="small" style="margin:4px 0"><b>${esc(a.app_date)}</b> ${esc(catName(a.type).toLowerCase())}: ${(a.products || []).map(p => esc(p.p)).join(', ')}</div>`).join('') : ''}
   <h3>Notes</h3>${my.map(n => `<div class="small" style="margin:4px 0"><b>${esc(n.note_date)}</b> ${esc(n.body)}</div>`).join('') || '<div class="small muted">None yet.</div>'}
   <form id="nf" class="f" style="margin-top:8px"><textarea name="body" rows="2" placeholder="Quick note on this tree" aria-label="Note"></textarea><button class="btn alt">Add note</button></form>
   <div class="find"><input id="q" placeholder="Find another tree, e.g. P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn alt" id="go">Find</button></div>`;
   $('#logHere').onclick = () => openLog(t);
+  $$('#tp [data-pres]').forEach(b => b.onclick = e => { if (!confirmOnce(e.target, 'Tap again to confirm')) return; const id = b.dataset.pres; const fx = ($(`#tp [data-pfx="${CSS.escape(id)}"]`)?.value || '').trim(); queue('obs', 'update', { id, status: 'done', fix: fx, done_at: new Date().toISOString() }); });
+  $$('#tp [data-pph]').forEach(async box => { const o = rows.obs.find(x => x.id === box.dataset.pph); if (!o) return; const urls = await photoUrls(o.photos); box.innerHTML = urls.filter(Boolean).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Photo of the problem" loading="lazy"></a>`).join(''); });
   $('#nf').onsubmit = e => { e.preventDefault(); const body = e.target.body.value.trim(); if (!body) return; queue('notes', 'insert', { id: uuid(), tree: t.id, note_date: today(), body }); };
   bindFind();
 }
@@ -256,7 +271,7 @@ async function loadProbes(force) { if (PR.busy) return; const c = store.get('pro
     await get(); const old = !PR.at || Date.now() - new Date(PR.at) > 10 * 60e3;
     if (old || force) { await sb.rpc('probe_tick'); await new Promise(r => setTimeout(r, 6000)); await sb.rpc('probe_tick'); await get(); }
   } catch (e) { } PR.busy = false; drawProbes(); }
-function probePanel(p) { sel = null; selRing.setLatLng([p.lat, p.lon]).addTo(map); $('#tp').dataset.probe = p.block;
+function probePanel(p) { lastPick = Date.now(); quiet = false; $('#sheet').classList.remove('min'); sel = null; selRing.setLatLng([p.lat, p.lon]).addTo(map); $('#tp').dataset.probe = p.block;
   $('#tp').innerHTML = `<div class="tid">Probe · Block ${p.block}</div><div class="muted small">Pulse / IrriCheck probe ${esc(p.serial)} · ${p.block <= 3 ? 'P1' : 'P2'} · nearest tree ${esc(p.near)}</div>
   ${pCard(p)}
   <div class="find"><input id="q" placeholder="Find a tree, e.g. P1-R07-T12" aria-label="Find a tree by ID" autocapitalize="characters"><button class="btn alt" id="go">Find</button></div>`; bindFind(); if (!PR.snap) loadProbes(); }

@@ -158,3 +158,10 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .ordt{margin:8px 0}.ordt h4{margin:6px 0}.ordt .scroll{max-height:none}details summary{cursor:pointer;padding:6px 0}
 .ordt td{vertical-align:top}
 .pv.dry{border-left-color:#9ccc65}.pv.dry em{color:#558b2f}
+
+.isslbl{display:none;font-size:12px;line-height:1.25;padding:4px 7px;border:2px solid #ff00d4;border-radius:8px;max-width:180px;white-space:normal}
+.isszoom .isslbl{display:block}
+.openiss{background:#fff0fb;border:2px solid #ff00d4;border-radius:10px;padding:8px 10px;margin:8px 0}
+.openiss .oi{background:#fff;border-radius:8px;padding:6px 8px;margin:6px 0}
+.openiss .phs img{width:64px;height:64px;object-fit:cover;border-radius:6px;margin:4px 4px 0 0}
+.sheet.min{max-height:64px;overflow:hidden}
