@@ -165,3 +165,7 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .openiss .oi{background:#fff;border-radius:8px;padding:6px 8px;margin:6px 0}
 .openiss .phs img{width:64px;height:64px;object-fit:cover;border-radius:6px;margin:4px 4px 0 0}
 .sheet.min{max-height:64px;overflow:hidden}
+
+.pp{display:flex;align-items:center;gap:5px;transform:translate(-9px,-50%);white-space:nowrap;width:max-content;font-size:13px;font-weight:700;color:#fff;background:#6a1b9a;border:2px solid #fff;border-radius:16px;padding:2px 9px;box-shadow:0 1px 5px #0008}.pp.old{background:#616161}
+.prow{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);border-left:5px solid #6a1b9a;border-radius:10px;background:var(--card);color:var(--ink);padding:10px 12px;margin:6px 0;min-height:48px}.prow.old{border-left-color:#9e9e9e}
+#pplBox ol{padding-left:20px;margin:8px 0}#pplBox li{margin:8px 0}#pplBox a.btn{display:inline-block;text-decoration:none;margin-top:4px}

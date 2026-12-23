@@ -131,7 +131,7 @@ function onSession(s) {
   user = s ? s.user : null;
   $('#login').hidden = !!user || (!navigator.onLine && store.get('wasIn', false));
   $('#app').hidden = !user && !(!navigator.onLine && store.get('wasIn', false));
-  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; checkVault(); if (!started) { started = true; initMap(); loadAll(); realtime(); flush(); route(); loadLeafImports(); loadSapa(); } }
+  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; checkVault(); if (!started) { started = true; initMap(); loadAll(); realtime(); loadPhones(); flush(); route(); loadLeafImports(); loadSapa(); } }
   else if (!$('#app').hidden && !started) { started = true; initMap(); redrawAll(); route(); }
 }
 $('#lf').onsubmit = async e => { e.preventDefault(); const f = e.target; $('#lmsg').textContent = 'Signing in…';
@@ -198,7 +198,7 @@ $('#gps').onclick = () => { quiet = false; $('#sheet').classList.remove('min');
   watchId = navigator.geolocation.watchPosition(onFix, err => { $('#here').hidden = false; $('#here').textContent = err.code === 1 ? 'Location is blocked. Allow location for this app in your phone settings, then tap ◎ again.' : 'Can\'t get a GPS fix yet. Make sure location is on.'; watchId !== null && navigator.geolocation.clearWatch(watchId); watchId = null; follow = false; $('#gps').classList.remove('on'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
 };
 function onFix(p) {
-  const lat = p.coords.latitude, lon = p.coords.longitude, acc = p.coords.accuracy; lastFix = { lat, lon, acc };
+  const lat = p.coords.latitude, lon = p.coords.longitude, acc = p.coords.accuracy; lastFix = { lat, lon, acc }; sendHere(lastFix);
   if (!meMarker) { meCircle = L.circle([lat, lon], { radius: acc, color: '#1a73e8', weight: 1, fillOpacity: .12, interactive: false }).addTo(map); meMarker = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 1000 }).addTo(map); centerOn([lat, lon], 19); }
   meMarker.setLatLng([lat, lon]); meCircle.setLatLng([lat, lon]).setRadius(acc);
   if (follow) centerOn([lat, lon]);
@@ -209,6 +209,53 @@ function onFix(p) {
   if (quiet) return;
   if (!sel || sel._auto || follow) { best._auto = true; if (sel !== best) pick(best, false); }
 }
+
+/* ---------- phones on the farm (each person switches on their own; only Dave and Betsie see everyone) ---------- */
+const PH = { list: [], mine: null, ok: true, layer: null, last: 0, busy: false };
+const myEmail = () => (user?.email || '').toLowerCase();
+const ago = at => { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+const isOld = p => Date.now() - new Date(p.at) > 20 * 60e3;
+async function loadPhones() {
+  if (!user || !navigator.onLine || PH.busy) return; PH.busy = true;
+  try {
+    const [s, p] = await Promise.all([sb.from('phone_share').select('*'), sb.from('phone_pos').select('*')]);
+    PH.ok = !s.error && !p.error; if (PH.ok) { PH.mine = s.data[0] || null; PH.list = p.data; }
+  } catch (e) { } PH.busy = false; drawPhones(); }
+function drawPhones() {
+  if (map) { if (!PH.layer) PH.layer = L.layerGroup().addTo(map); PH.layer.clearLayers();
+    PH.list.filter(p => p.on_farm && p.lat != null && !(p.email === myEmail() && meMarker)).forEach(p => {
+      L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pp${isOld(p) ? ' old' : ''}">${esc(p.name)} · ${ago(p.at)}</div>`, iconSize: [0, 0] }), zIndexOffset: 900 }).on('click', () => { lastPick = Date.now(); phonesPanel(); }).addTo(PH.layer); }); }
+  const l = $('#pplList'); if (l) l.innerHTML = phoneRows(); }
+function phoneRows() {
+  if (!V.member) return '';
+  const L2 = [...PH.list].sort((a, b) => (b.on_farm - a.on_farm) || String(b.at).localeCompare(String(a.at)));
+  return '<h3 style="margin-top:0">Phones on the farm</h3>' + (L2.map(p => { const bt = p.batt != null ? ` · battery ${Math.round(p.batt)}%` : '';
+    return `<button class="prow${isOld(p) || !p.on_farm ? ' old' : ''}" data-pp="${esc(p.email)}"${p.on_farm ? '' : ' disabled'}><b>${esc(p.name)}</b><span class="small">${p.on_farm ? `seen ${ago(p.at)}${bt}` : `not on the farm · ${ago(p.at)}`}</span></button>`; }).join('') || '<p class="small muted">Nobody is sharing yet. Each person opens the app on their own phone, taps 👥 and switches it on.</p>'); }
+const trackLink = tok => { const q = 'url=' + encodeURIComponent(`${SUPA_URL}/rest/v1/rpc/phone_ping?apikey=${SUPA_KEY}`) + `&id=${tok}&accuracy=high&interval=60&distance=25&heartbeat=600&buffer=true&stop_detection=true`;
+  return /android/i.test(navigator.userAgent) ? `intent://config?${q}#Intent;scheme=org.traccar.client;package=org.traccar.client;end` : `org.traccar.client://config?${q}`; };
+function phonesPanel() {
+  quiet = true; follow = false; $('#gps').classList.remove('on'); sel = null; if (map.hasLayer(selRing)) map.removeLayer(selRing); delete $('#tp').dataset.probe; $('#sheet').classList.remove('min');
+  const and = /android/i.test(navigator.userAgent), store1 = and ? 'https://play.google.com/store/apps/details?id=org.traccar.client' : 'https://www.traccar.org/client/';
+  const mine = !PH.ok ? '<p class="small">Not switched on yet. The database step (phones.sql) still has to be run in Supabase.</p>'
+    : !PH.mine ? `<form id="shf" class="f"><p class="small" style="margin:0">Dave and Betsie will be able to see where this phone is while it is on the farm, also when this app is closed. Away from the farm your position is not kept. Only your latest position is kept, not where you have been. You can stop at any time here.</p>
+      <label>Your name<input name="nm" maxlength="40" required autocomplete="given-name"></label><button class="btn go">I agree, share this phone</button><p class="small" id="shm" role="status"></p></form>`
+    : `<p class="small" style="margin-top:0"><b>${esc(PH.mine.name)}, you are sharing this phone's position</b> with Dave and Betsie while you're on the farm.</p>
+      <p class="small">To keep it working when this app is closed, do this once:</p>
+      <ol class="small"><li>Install the free <b>Traccar Client</b> app.<br><a class="btn alt" href="${store1}" target="_blank" rel="noopener">Get Traccar Client</a></li>
+      <li>Connect it to the farm app, and accept the change it asks about.<br><a class="btn" href="${esc(trackLink(PH.mine.token))}">Connect this phone</a></li>
+      <li>In Traccar Client, switch on <b>Continuous tracking</b>. When the phone asks about location, choose <b>${and ? 'Allow all the time' : 'Always'}</b>.</li></ol>
+      <button class="btn alt" id="shstop">Stop sharing</button>`;
+  $('#tp').innerHTML = `<div id="pplBox"><div id="pplList">${phoneRows()}</div><h3>This phone</h3>${mine}</div>`;
+  $('#pplList').onclick = e => { const b = e.target.closest('[data-pp]'); const p = b && PH.list.find(x => x.email === b.dataset.pp); if (p && p.on_farm) centerOn([p.lat, p.lon], 18); };
+  if ($('#shf')) $('#shf').onsubmit = async e => { e.preventDefault(); const nm = e.target.nm.value.trim(); $('#shm').textContent = 'Switching on…';
+    const { error } = await sb.rpc('phone_share_start', { p_name: nm }).then(r => r, x => ({ error: x })); if (error) { $('#shm').textContent = 'That did not work. Check your signal and try again.'; return; }
+    PH.last = 0; await loadPhones(); if (lastFix) sendHere(lastFix); phonesPanel(); };
+  if ($('#shstop')) $('#shstop').onclick = async e => { if (!confirmOnce(e.target, 'Tap again to stop')) return; const { error } = await sb.rpc('phone_share_stop').then(r => r, x => ({ error: x }));
+    if (error) { e.target.textContent = 'No signal. Try again'; return; } await loadPhones(); phonesPanel(); };
+}
+function sendHere(f) { if (!PH.mine || !navigator.onLine || Date.now() - PH.last < 60e3) return; PH.last = Date.now(); sb.rpc('phone_here', { p_lat: f.lat, p_lon: f.lon, p_acc: f.acc }).then(() => { }, () => { }); }
+$('#ppl').onclick = async () => { await loadPhones(); phonesPanel(); };
+setInterval(() => { if (!document.hidden && $('#map').classList.contains('on')) loadPhones(); }, 30000);
 
 /* tree panel */
 function panel() {
