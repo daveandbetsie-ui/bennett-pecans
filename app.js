@@ -392,8 +392,40 @@ const fmtQ = (v, u) => u === 'kg' && v < 1 ? Math.round(v * 1000) + ' g' : (Math
 const JOBSET = {}; // tank size and speed chosen on this phone, this session (tank size always starts at 500 L)
 const jobSet = j => JOBSET[j.id] || (JOBSET[j.id] = { tl: 500, sp: j.speed });
 const lhaAt = (j, sp) => Math.round(j.flow * 600 / (sp * j.width));
+const tkey = a => String((a.rig && a.rig.at) || a.created_at || a.app_date || '');
+const ROWS = (() => { const m = new Map(); for (const t of T) { const k = t.o + '-R' + pad(t.r); if (!m.has(k)) m.set(k, []); m.get(k).push(t); }
+  return [...m.values()].map(L => { L.sort((a, b) => a.t - b.t); let len = 0; for (let i = 1; i < L.length; i++) len += dist(L[i - 1].lat, L[i - 1].lon, L[i].lat, L[i].lon); return { k: L[0].o + '-R' + pad(L[0].r), o: L[0].o, r: L[0].r, len }; }).sort((a, b) => a.o.localeCompare(b.o) || a.r - b.r); })();
+const RIDX = k => ROWS.findIndex(x => x.k === k), rowLab = k => { const x = ROWS[RIDX(k)]; return x ? `${x.o} row ${x.r}` : k; };
+function rowSpan(f, fh, to, th) { const i = RIDX(f), k = RIDX(to); if (i < 0 || k < 0 || k < i) return null; let m = 0; for (let x = i; x <= k; x++) m += ROWS[x].len; if (fh) m -= ROWS[i].len / 2; if (th) m -= ROWS[k].len / 2; return Math.max(m, 0); }
+function nearRow() { if (!lastFix) return null; let best = null, bd = 1e9; for (const t of T) { const d = dist(lastFix.lat, lastFix.lon, t.lat, t.lon); if (d < bd) { bd = d; best = t; } } return best && bd < 60 ? best.o + '-R' + pad(best.r) : null; }
+const tankHa = (j, a) => { const r = a.rig; if (!r.from || !r.to) return null; const m = rowSpan(r.from, r.fh, r.to, r.th); return m == null ? null : m * j.width * 2 / 10000; };
+function rateTag(j, lha, target) { const d = (lha - target) / target * 100; return Math.abs(d) <= 10 ? `<span style="color:#1a7f37">✓ ${lha} L/ha</span>` : `<span style="color:#b42318">⚠ ${lha} L/ha (${d > 0 ? Math.round(d) + '% heavy' : Math.round(-d) + '% light'})</span>`; }
+function rowForm(j, S, T) { const F = S.form; const opt = sel => ROWS.map(x => `<option value="${x.k}" ${x.k === sel ? 'selected' : ''}>${x.o} row ${x.r}</option>`).join('');
+  const m = rowSpan(F.from, F.fh, F.to, F.th), ha = m != null ? m * j.width * 2 / 10000 : null, lha = lhaAt(j, S.sp), tl = F.edit ? (+(T.find(a => a.id === F.edit) || {}).rig?.tank_l || S.tl) : S.tl;
+  const pv = ha == null ? '<span style="color:#b42318">The finish row must be the same as or after the start row.</span>' : ha === 0 ? 'No area.' : `${Math.round(m).toLocaleString('en-ZA')} m of row, both sides = <b>${rF1(ha)} ha</b> · ${tl} L over it = ${rateTag(j, Math.round(tl / ha), lha)} <span class="muted">(aim ${lha} L/ha)</span>`;
+  return `<div class="openiss" style="border-color:#1a73e8;background:#eef5ff"><b>${F.edit ? 'Which rows did this tank cover?' : `Tank ${T.length + 1}: which rows did it cover?`}</b>
+    <div class="cols" style="margin-top:6px"><label>Started at<select data-jf="from">${opt(F.from)}</select></label><label>Finished at<select data-jf="to">${opt(F.to)}</select></label></div>
+    <div class="cols"><label class="small"><input type="checkbox" data-jf="fh" ${F.fh ? 'checked' : ''}> started halfway along that row</label><label class="small"><input type="checkbox" data-jf="th" ${F.th ? 'checked' : ''}> ran out halfway along that row</label></div>
+    ${F.gps ? '<div class="small muted">Finish row filled in from your GPS position. Change it if it\'s wrong.</div>' : ''}
+    <div class="small" style="margin:6px 0">${pv}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jsave="${j.id}">Save tank</button>${F.edit ? '' : `<button class="btn alt" data-jnorows="${j.id}">Save without rows</button>`}<button class="btn alt" data-jcancel="${j.id}">Cancel</button></div></div>`; }
+function rowSum(j, S, T) { const R = T.filter(a => tankHa(j, a) != null); if (!R.length) return ''; const last = R[R.length - 1].rig, ha = R.reduce((s, a) => s + tankHa(j, a), 0), w = R.reduce((s, a) => s + (+a.rig.tank_l || 0), 0), lha = lhaAt(j, S.sp);
+  const li = RIDX(last.to); let rem = 0; for (let x = li + (last.th ? 0 : 1); x < ROWS.length; x++) rem += ROWS[x].len; if (last.th && li >= 0) rem -= ROWS[li].len / 2;
+  const remHa = rem * j.width * 2 / 10000, tanks = Math.ceil(remHa * lha / S.tl * 10) / 10;
+  return `<div class="small" style="margin-top:6px"><b>Rows done so far:</b> up to ${esc(rowLab(last.to))}${last.th ? ' (halfway)' : ''} · ${rF1(ha)} ha with ${Math.round(w).toLocaleString('en-ZA')} L = ${rateTag(j, Math.round(w / ha), lha)}<br><b>Still to do:</b> ${rF1(remHa)} ha (${(rem / 1000).toFixed(1).replace('.', ',')} km of row) ≈ <b>${tanks} tanks</b> of ${S.tl} L at ${S.sp} km/h.</div>`; }
+function openRowForm(j, T, edit) { const S = jobSet(j); const prev = (edit ? T.slice(0, T.findIndex(a => a.id === edit)) : T).filter(a => a.rig.to).pop();
+  const cur = edit ? (T.find(a => a.id === edit) || {}).rig || {} : {};
+  let from = cur.from, fh = !!cur.fh; if (!from) { if (prev) { const i = RIDX(prev.rig.to); from = prev.rig.th ? prev.rig.to : (ROWS[i + 1] || ROWS[i]).k; fh = !!prev.rig.th; } else from = ROWS[0].k; }
+  const g = edit ? null : nearRow(); let to = cur.to || g || from; if (RIDX(to) < RIDX(from)) to = from;
+  S.form = { edit: edit || null, from, fh, to, th: !!cur.th, gps: !!g && !cur.to }; drawJobs(); }
+function addTank(j, rr) { const S = jobSet(j), tl = S.tl, lha = lhaAt(j, S.sp), f = tl / lha; const n = jobApps(j).filter(a => !a.rig.finished).length + 1;
+    let by = store.get('jobby', ''); if (!by) { by = (prompt('Who is spraying? (name, saved for next time)') || '').trim(); store.set('jobby', by); }
+    queue('apps', 'insert', { id: uuid(), app_date: today(), type: j.cat, area: j.where, blocks: [], target: j.target, applied_by: by, note: `${j.name}: tank ${n}`,
+      products: j.rates.map(r => ({ p: r.p, rate: String(r.r), unit: r.u + '/ha', per_tank: String(Math.round(r.r * f * 1000) / 1000), cat: j.cat, on: 'ground', target: j.target })),
+      water: String(lha), rig: { ...rr, at: new Date().toISOString(), job: j.id, equip: j.equip, tank_l: tl, tanks: 1, speed: S.sp, lha, ha: Math.round(f * 1000) / 1000 } });
+}
 function drawJobs() { const el = $('#jobl'); if (!el) return;
-  el.innerHTML = JOBS.map(j => { const A = jobApps(j), T = A.filter(a => !a.rig.finished).sort((a, b) => String(a.created_at || a.app_date).localeCompare(String(b.created_at || b.app_date))), fin = A.find(a => a.rig.finished);
+  el.innerHTML = JOBS.map(j => { const A = jobApps(j), T = A.filter(a => !a.rig.finished).sort((a, b) => tkey(a).localeCompare(tkey(b))), fin = A.find(a => a.rig.finished);
     const S = jobSet(j), tl = S.tl, sp = S.sp, lha = lhaAt(j, sp), perHa = tl / lha, planned = Math.round(j.ha * lha / tl * 10) / 10, t100 = Math.round(360 / sp);
     const water = T.reduce((s, a) => s + (+a.rig.tank_l || 0), 0), haDone = T.reduce((s, a) => s + (+a.rig.ha || 0), 0);
     const used = j.rates.map(r => T.reduce((s, a) => { const p = (a.products || []).find(x => x.p === r.p); return s + (p ? +p.per_tank || 0 : 0); }, 0));
@@ -409,18 +441,24 @@ function drawJobs() { const el = $('#jobl'); if (!el) return;
       <div class="small" style="margin-top:4px"><b>${sp} km/h = 100 m in ${t100} seconds</b> · ${lha} L water per ha · about <b>${planned} tanks</b> of ${tl} L for the job</div>
       <table class="tbl" style="margin-top:6px"><tr><th>Mix per ${tl} L tank at ${sp} km/h</th><th>Amount</th></tr>${mix}</table>
       <div style="margin:8px 0 2px;font-size:20px"><b>Tanks done: ${T.length}</b> <span class="small muted">of about ${planned}</span></div>
-      ${fin ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jadd="${j.id}">+1 tank done</button>${T.length ? `<button class="btn alt" data-jundo="${j.id}">Undo last</button><button class="btn alt" data-jfin="${j.id}">Job finished: check it</button>` : ''}</div>`}
-      ${T.length ? `<details class="small"><summary>Tank log</summary>${T.map((a, i) => `<div>Tank ${i + 1}: ${esc(a.app_date)} · ${esc(a.rig.tank_l)} L${a.rig.speed ? ' at ' + esc(a.rig.speed) + ' km/h' : ''}${a.applied_by ? ' · ' + esc(a.applied_by) : ''}</div>`).join('')}</details>` : ''}
+      ${S.form ? rowForm(j, S, T) : ''}${rowSum(j, S, T)}
+      ${fin || S.form ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jadd="${j.id}">+1 tank done</button>${T.length ? `<button class="btn alt" data-jundo="${j.id}">Undo last</button><button class="btn alt" data-jfin="${j.id}">Job finished: check it</button>` : ''}</div>`}
+      ${T.length ? `<details class="small" open><summary>Tank log</summary>${T.map((a, i) => { const h = tankHa(j, a); return `<div style="margin:3px 0">Tank ${i + 1}: ${esc(a.app_date)} · ${esc(a.rig.tank_l)} L${a.rig.speed ? ' at ' + esc(a.rig.speed) + ' km/h' : ''}${a.applied_by ? ' · ' + esc(a.applied_by) : ''}<br>${h != null ? `${esc(rowLab(a.rig.from))}${a.rig.fh ? ' (half)' : ''} to ${esc(rowLab(a.rig.to))}${a.rig.th ? ' (half)' : ''} · ${rF1(h)} ha · ${h > 0 ? rateTag(j, Math.round(a.rig.tank_l / h), lhaAt(j, a.rig.speed || S.sp)) : ''}` : '<span class="muted">Rows not recorded</span>'} <button class="btn alt sm" data-jrows="${a.id}" data-jj="${j.id}">${h != null ? 'Change rows' : 'Add rows'}</button></div>`; }).join('')}</details>` : ''}
       ${check}${fin ? `<button class="btn alt sm" data-jreopen="${j.id}" style="margin-top:6px">Reopen job</button>` : ''}</div>`; }).join(''); }
-$('#jobl').addEventListener('change', e => { let t; if ((t = e.target.closest('[data-jt]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jt)).tl = +t.value; drawJobs(); } if ((t = e.target.closest('[data-jsp]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jsp)).sp = +t.value; drawJobs(); } });
+$('#jobl').addEventListener('change', e => { const ff = e.target.closest('[data-jf]'); if (ff) { const card = ff.closest('.plan'); const j = JOBS.find(x => card && card.querySelector(`[data-jsave="${x.id}"]`)); if (j) { const F = jobSet(j).form; F[ff.dataset.jf] = ff.type === 'checkbox' ? ff.checked : ff.value; if (ff.dataset.jf === 'to') F.gps = false; drawJobs(); } return; }
+  let t; if ((t = e.target.closest('[data-jt]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jt)).tl = +t.value; drawJobs(); } if ((t = e.target.closest('[data-jsp]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jsp)).sp = +t.value; drawJobs(); } });
 $('#jobl').addEventListener('click', e => { let b; const job = id => JOBS.find(j => j.id === id);
-  if ((b = e.target.closest('[data-jadd]'))) { const j = job(b.dataset.jadd), S = jobSet(j), tl = S.tl, lha = lhaAt(j, S.sp), f = tl / lha; const n = jobApps(j).filter(a => !a.rig.finished).length + 1;
-    let by = store.get('jobby', ''); if (!by) { by = (prompt('Who is spraying? (name, saved for next time)') || '').trim(); store.set('jobby', by); }
-    queue('apps', 'insert', { id: uuid(), app_date: today(), type: j.cat, area: j.where, blocks: [], target: j.target, applied_by: by, note: `${j.name}: tank ${n}`,
-      products: j.rates.map(r => ({ p: r.p, rate: String(r.r), unit: r.u + '/ha', per_tank: String(Math.round(r.r * f * 1000) / 1000), cat: j.cat, on: 'ground', target: j.target })),
-      water: String(lha), rig: { job: j.id, equip: j.equip, tank_l: tl, tanks: 1, speed: S.sp, lha, ha: Math.round(f * 1000) / 1000 } });
-    b.textContent = 'Saved'; return; }
-  if ((b = e.target.closest('[data-jundo]')) && confirmOnce(b, 'Tap again to undo the last tank')) { const j = job(b.dataset.jundo); const T = jobApps(j).filter(a => !a.rig.finished).sort((a, c) => String(a.created_at || '').localeCompare(String(c.created_at || ''))); const last = T[T.length - 1]; if (last) queue('apps', 'delete', { id: last.id }); return; }
+  const tanksOf = j => jobApps(j).filter(a => !a.rig.finished).sort((a, c) => tkey(a).localeCompare(tkey(c)));
+  if ((b = e.target.closest('[data-jadd]'))) { const j = job(b.dataset.jadd); openRowForm(j, tanksOf(j)); return; }
+  if ((b = e.target.closest('[data-jrows]'))) { const j = job(b.dataset.jj); openRowForm(j, tanksOf(j), b.dataset.jrows); return; }
+  if ((b = e.target.closest('[data-jcancel]'))) { delete jobSet(job(b.dataset.jcancel)).form; drawJobs(); return; }
+  if ((b = e.target.closest('[data-jsave]')) || (b = e.target.closest('[data-jnorows]'))) { const j = job(b.dataset.jsave || b.dataset.jnorows), S = jobSet(j), F = S.form, rows = !!b.dataset.jsave;
+    if (rows && rowSpan(F.from, F.fh, F.to, F.th) == null) return;
+    const rr = rows ? { from: F.from, fh: F.fh, to: F.to, th: F.th } : {};
+    if (F.edit) { const a = rows && tanksOf(j).find(x => x.id === F.edit); if (a) queue('apps', 'update', { id: a.id, rig: Object.assign({}, a.rig, rr) }); delete S.form; drawJobs(); return; }
+    delete S.form; addTank(j, rr); drawJobs(); return; }
+
+  if ((b = e.target.closest('[data-jundo]')) && confirmOnce(b, 'Tap again to undo the last tank')) { const j = job(b.dataset.jundo); const T = jobApps(j).filter(a => !a.rig.finished).sort((a, c) => tkey(a).localeCompare(tkey(c))); const last = T[T.length - 1]; if (last) queue('apps', 'delete', { id: last.id }); return; }
   if ((b = e.target.closest('[data-jfin]'))) { const j = job(b.dataset.jfin); const ha = parseFloat((prompt(`Area actually sprayed, in hectares (whole job = ${j.ha} ha):`, String(j.ha)) || '').replace(',', '.')); if (!isFinite(ha) || ha <= 0) return;
     queue('apps', 'insert', { id: uuid(), app_date: today(), type: j.cat, area: j.where, blocks: [], products: [], note: `${j.name}: job finished`, rig: { job: j.id, finished: true, ha } }); return; }
   if ((b = e.target.closest('[data-jreopen]')) && confirmOnce(b, 'Tap again to reopen')) { const j = job(b.dataset.jreopen); jobApps(j).filter(a => a.rig.finished).forEach(a => queue('apps', 'delete', { id: a.id })); } });
