@@ -7,6 +7,7 @@ const sb = supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: t
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
+const COV = { on: false, sides: {}, prev: null, dirty: false, id: null, job: null, t: null };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now() + Math.random().toString(16).slice(2));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
@@ -415,7 +416,7 @@ $('#lo').addEventListener('click', e => { const b = e.target.closest('button'); 
 const buildHist = () => { const m = new Map(); ORCH.forEach(o => D.leaf[o].recs.forEach(r => r.a.forEach(([d, rate]) => { const k = d + o + r.sec; if (!m.has(k)) m.set(k, { app_date: d, area: o, type: r.sec, products: [], src: 'sheet' }); m.get(k).products.push({ p: r.p, rate, unit: 'kg or L/ha' }); })));
   const out = [], k2 = new Map(); [...m.values()].forEach(a => { const sig = a.app_date + a.type + JSON.stringify(a.products); if (k2.has(sig)) k2.get(sig).area = 'both'; else { k2.set(sig, a); out.push(a); } }); return out; };
 let HIST = buildHist();
-const allApps = () => { const have = new Set(rows.apps.map(a => a.app_date + a.area + a.type)); return [...rows.apps.filter(a => !(a.rig && a.rig.finished)), ...HIST.filter(h => !have.has(h.app_date + h.area + h.type))].sort((a, b) => String(b.app_date).localeCompare(String(a.app_date))); };
+const allApps = () => { const have = new Set(rows.apps.map(a => a.app_date + a.area + a.type)); return [...rows.apps.filter(a => !(a.rig && (a.rig.finished || a.rig.cov))), ...HIST.filter(h => !have.has(h.app_date + h.area + h.type))].sort((a, b) => String(b.app_date).localeCompare(String(a.app_date))); };
 const appliesTo = (a, t) => a.area === 'both' || a.area === t.o || (a.area === 'blocks' && (a.blocks || []).includes(t.b));
 let fo_ = 'all';
 const ACAT = { M: 'Combined', G: 'Granular', F: 'Foliar nutrition', L: 'Fertigation', D: 'Disease', I: 'Insects / pests', W: 'Weeds & grass' };
@@ -434,7 +435,8 @@ $('#fo').addEventListener('click', e => { const b = e.target.closest('button'); 
 const JOBS = [{ id: 'dra006-2026-12', name: 'Weed & grass under the trees (DRA006, Dec 2026)', cat: 'W', target: 'Weeds and grass under the trees', where: 'both',
   ha: 11.2, flow: 7.35, width: 2, speeds: [5.5, 6, 6.5, 7, 7.5], speed: 7.5, equip: 'kubota', note: 'Kubota boom, 5 red 110-04 tips (7.35 L/min measured), 2 m strip each side of the row (56 km of driving), full pump pressure 2.8 bar. Strim cut to 1.75 L/ha: only 20 L on hand (19.6 L for 11.2 ha).',
   rates: [{ p: 'Symphony 500WP', r: 0.4, u: 'kg' }, { p: 'Gallant Super', r: 1.5, u: 'L' }, { p: 'Strim 960', r: 1.75, u: 'L' }, { p: 'Summit Super', r: 0.5, u: 'L' }] }];
-const jobApps = j => rows.apps.filter(a => a.rig && a.rig.job === j.id);
+const jobApps = j => rows.apps.filter(a => a.rig && a.rig.job === j.id && !a.rig.cov);
+const covApps = j => rows.apps.filter(a => a.rig && a.rig.job === j.id && a.rig.cov);
 const fmtQ = (v, u) => u === 'kg' && v < 1 ? Math.round(v * 1000) + ' g' : (Math.round(v * 100) / 100) + ' ' + u;
 const JOBSET = {}; // tank size and speed chosen on this phone, this session (tank size always starts at 500 L)
 const jobSet = j => JOBSET[j.id] || (JOBSET[j.id] = { tl: 500, sp: j.speed });
@@ -458,6 +460,7 @@ function rowForm(j, S, T) { const F = S.form; const opt = sel => ROWS.map(x => `
     ${F.gps ? '<div class="small muted">Finish row filled in from your GPS position. Change it if it\'s wrong.</div>' : ''}
     <div class="small" style="margin:6px 0">${pv}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jsave="${j.id}">Save tank</button>${F.edit ? '' : `<button class="btn alt" data-jnorows="${j.id}">Save without rows</button>`}<button class="btn alt" data-jcancel="${j.id}">Cancel</button></div></div>`; }
+const MET = t => [t.lon * 111320 * COSL, t.lat * 111320];
 function hull(P) { P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = [];
   for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
   for (const p of P.slice().reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); } return lo.slice(0, -1).concat(up.slice(0, -1)); }
@@ -468,16 +471,13 @@ function jobMap(j, Tk) { if (!JMAP) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1
     const poly = (pts, grow) => { const h = hull(pts), cx = h.reduce((a, p) => a + p[0], 0) / h.length, cy = h.reduce((a, p) => a + p[1], 0) / h.length; return { d: h.map(p => { const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * grow, p[1] + dy / l * grow].map(v => v.toFixed(1)).join(','); }).join(' '), cx, cy }; };
     const rowsG = new Map(); T.forEach(t => { const k = t.o + '-R' + pad(t.r); if (!rowsG.has(k)) rowsG.set(k, []); rowsG.get(k).push(t); });
     JMAP = { W, H, orch: [...by(t => t.o)].map(([k, v]) => ({ k, ...poly(v, 9) })), blk: [...by(t => t.b)].map(([k, v]) => ({ k, ...poly(v, 4) })),
-      rows: [...rowsG].map(([k, L]) => { L.sort((a, b) => a.t - b.t); const seg = []; for (let i = 1; i < L.length; i++) if (dist(L[i - 1].lat, L[i - 1].lon, L[i].lat, L[i].lon) < 25) seg.push([P(L[i - 1]), P(L[i])]); return { k, seg, n: seg.length }; }) }; }
-  const M = JMAP, R = Tk.filter(a => a.rig.from && a.rig.to); const st = {};
-  R.forEach(a => { const i = RIDX(a.rig.from), k = RIDX(a.rig.to); for (let x = i; x <= k && x >= 0; x++) { const key = ROWS[x].k, h = (x === i && a.rig.fh) || (x === k && a.rig.th); st[key] = st[key] === 'full' ? 'full' : h ? (st[key] === 'half' ? 'full' : 'half') : 'full'; } });
-  const done = Object.values(st).filter(v => v === 'full').length, half = Object.values(st).filter(v => v === 'half').length;
-  const ln = (a, b, c, w, dash) => `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"${dash ? ' stroke-dasharray="3 3"' : ''}/>`;
-  const pl = (sg, c, w) => sg.length ? `<path d="${sg.map(([a, b]) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`).join('')}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>` : '';
-  const rowsSvg = M.rows.map(r => { const s2 = st[r.k], h = Math.floor(r.n / 2);
-    if (s2 === 'full') return pl(r.seg, '#1a7f37', 3);
-    if (s2 === 'half') return pl(r.seg.slice(0, h), '#1a7f37', 3) + pl(r.seg.slice(h), '#f0a050', 1.8);
-    return pl(r.seg, '#f0a050', 1.8); }).join('');
+      rows: [...rowsG].map(([k, L]) => { L.sort((a, b) => a.t - b.t); const seg = []; for (let i = 1; i < L.length; i++) if (dist(L[i - 1].lat, L[i - 1].lon, L[i].lat, L[i].lon) < 25) { const A = MET(L[i - 1]), B = MET(L[i]), dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1; seg.push({ i, a: P(L[i - 1]), b: P(L[i]), A, B, nx: -dy / l, ny: dx / l }); } return { k, seg, n: seg.length }; }) }; }
+  const M = JMAP, cs = covState(j, Tk); let done = 0, half = 0;
+  const pl = (sg, c, w) => sg.length ? `<path d="${sg.join('')}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>` : '';
+  const rowsSvg = M.rows.map(r => { const g = [], o = []; let cov = 0;
+    r.seg.forEach(sg => ['a', 'b'].forEach(sd => { const f = sd === 'a' ? 1.1 : -1.1, ox = sg.nx * f, oy = -sg.ny * f, d = `M${(sg.a[0] + ox).toFixed(1)} ${(sg.a[1] + oy).toFixed(1)}L${(sg.b[0] + ox).toFixed(1)} ${(sg.b[1] + oy).toFixed(1)}`; if (cs.has(r.k, sd, sg.i)) { g.push(d); cov++; } else o.push(d); }));
+    const fr = r.n ? cov / (2 * r.n) : 0; if (fr >= 0.9) done++; else if (fr >= 0.2) half++;
+    return pl(o, '#f0a050', 1.6) + pl(g, '#1a7f37', 2.2); }).join('');
   return `<details class="small" open style="margin-top:8px"><summary><b>Map of rows sprayed</b></summary>
     <svg viewBox="0 0 ${M.W} ${M.H}" width="100%" role="img" aria-label="Schematic of orchards P1 and P2 with blocks 1 to 6, showing rows already sprayed in green and rows still to do in orange" style="background:#f6f8f4;border-radius:8px;margin-top:4px">
     ${M.orch.map(o => `<polygon points="${o.d}" fill="none" stroke="#344" stroke-width="1.6"/>`).join('')}
@@ -486,8 +486,29 @@ function jobMap(j, Tk) { if (!JMAP) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1
     ${M.blk.map(b => `<text x="${b.cx.toFixed(1)}" y="${b.cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="#223" stroke="#fff" stroke-width="3" paint-order="stroke">B${esc(b.k)}</text>`).join('')}
     ${M.orch.map(o => { const yMin = Math.min(...o.d.split(' ').map(p => +p.split(',')[1])); const xs = o.d.split(' ').filter(p => Math.abs(+p.split(',')[1] - yMin) < 0.01).map(p => +p.split(',')[0]); return `<text x="${xs[0].toFixed(1)}" y="${Math.max(11, yMin - 3).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#344" stroke="#f6f8f4" stroke-width="3" paint-order="stroke">${esc(o.k)}</text>`; }).join('')}
     </svg>
-    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px"><span><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="#1a7f37" stroke-width="3.2" stroke-linecap="round"/></svg> Sprayed (${done}${half ? ` + ${half} half` : ''} rows)</span><span><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="#f0a050" stroke-width="2.2" stroke-linecap="round"/></svg> Still to do (${ROWS.length - done - half} rows)</span></div>
-    ${R.length ? '' : '<div class="muted">Rows show green once you record which rows each tank covered.</div>'}</details>`; }
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px"><span><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="#1a7f37" stroke-width="3.2" stroke-linecap="round"/></svg> Sprayed (${done}${half ? ` + ${half} part-done` : ''} rows)</span><span><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="#f0a050" stroke-width="2.2" stroke-linecap="round"/></svg> Still to do (${ROWS.length - done - half} rows)</span></div>
+    <div class="muted">Each row has two lines, one per side. A side turns green from the tank rows you record, from the GPS while <b>Spraying</b> is on in the speedometer, or when you mark rows below.</div>
+    <div class="cols" style="margin-top:6px"><label>Mark rows from<select data-mf>${ROWS.map(x => `<option value="${x.k}">${x.o} row ${x.r}</option>`).join('')}</select></label><label>to<select data-mt>${ROWS.map(x => `<option value="${x.k}">${x.o} row ${x.r}</option>`).join('')}</select></label></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="btn alt sm" data-mark="1" data-mj="${j.id}">Mark as sprayed</button><button class="btn alt sm" data-mark="0" data-mj="${j.id}">Mark as not sprayed</button></div></details>`; }
+function covState(j, Tk) { const tank = new Set(); Tk.filter(a => a.rig.from && a.rig.to).forEach(a => { const i = RIDX(a.rig.from), k = RIDX(a.rig.to); for (let x = i; x <= k && x >= 0; x++) tank.add(ROWS[x].k); });
+  const man = {}, gps = {}; covApps(j).sort((a, b) => tkey(a).localeCompare(tkey(b))).forEach(a => { Object.assign(man, a.rig.man || {}); Object.entries(a.rig.sides || {}).forEach(([k, v]) => ['a', 'b'].forEach(sd => (v[sd] || []).forEach(n => gps[k + sd + n] = 1))); });
+  Object.entries(COV.sides).forEach(([k, v]) => ['a', 'b'].forEach(sd => (v[sd] || []).forEach(n => gps[k + sd + n] = 1)));
+  return { has: (k, sd, n) => man[k] === 0 ? false : man[k] === 1 || tank.has(k) || !!gps[k + sd + n] }; }
+/* ---------- live GPS coverage while spraying ---------- */
+function covFix(c) { if (!COV.on || !JMAP || c.accuracy > 12) return; const p = [c.longitude * 111320 * COSL, c.latitude * 111320];
+  if (!COV.prev) { COV.prev = p; return; } const hx = p[0] - COV.prev[0], hy = p[1] - COV.prev[1], hl = Math.hypot(hx, hy); if (hl < 2) return; COV.prev = p;
+  const ux = hx / hl, uy = hy / hl, side = (store.get('boomside', 'right') === 'left') ? -1 : 1, bx = uy * side, by = -ux * side; let best = null, bd = 9;
+  for (const r of JMAP.rows) for (const sg of r.seg) { const ax = sg.B[0] - sg.A[0], ay = sg.B[1] - sg.A[1], L2 = ax * ax + ay * ay || 1; if (Math.abs((ax * ux + ay * uy) / Math.sqrt(L2)) < 0.8) continue;
+    let t = ((p[0] - sg.A[0]) * ax + (p[1] - sg.A[1]) * ay) / L2; if (t < -0.2 || t > 1.2) continue; t = Math.max(0, Math.min(1, t)); const qx = sg.A[0] + ax * t - p[0], qy = sg.A[1] + ay * t - p[1], d = Math.hypot(qx, qy);
+    if (d < bd && qx * bx + qy * by > 0) { bd = d; best = { r, sg, sd: (ax * (p[1] - sg.A[1]) - ay * (p[0] - sg.A[0])) > 0 ? 'a' : 'b' }; } }
+  if (!best) return; const v = COV.sides[best.r.k] || (COV.sides[best.r.k] = { a: [], b: [] }); if (!v[best.sd].includes(best.sg.i)) { v[best.sd].push(best.sg.i); COV.dirty = true; drawJobsSoon(); } }
+let djT = null; const drawJobsSoon = () => { if (!djT) djT = setTimeout(() => { djT = null; drawJobs(); }, 1500); };
+function covSave() { if (!COV.dirty || !COV.job) return; COV.dirty = false; const j = JOBS.find(x => x.id === COV.job), id = COV.id, ex = rows.apps.find(a => a.id === id);
+  const rig = { job: COV.job, cov: true, at: (ex && ex.rig.at) || new Date().toISOString(), by: store.get('jobby', ''), sides: JSON.parse(JSON.stringify(COV.sides)) };
+  if (ex) queue('apps', 'update', { id, rig }); else queue('apps', 'insert', { id, app_date: today(), type: j.cat, area: j.where, blocks: [], products: [], note: `${j.name}: GPS rows sprayed`, rig }); }
+function covToggle(on) { const j = JOBS[0]; if (!j) return; COV.on = on; COV.prev = null;
+  if (on) { COV.job = j.id; const key = 'cov:' + j.id + ':' + today(); let id = store.get(key, ''); if (!id) { id = uuid(); store.set(key, id); } COV.id = id; const ex = rows.apps.find(a => a.id === id); COV.sides = ex ? JSON.parse(JSON.stringify(ex.rig.sides || {})) : {}; COV.t = setInterval(covSave, 15000); }
+  else { covSave(); clearInterval(COV.t); } spdDraw(); }
 function rowSum(j, S, T) { const R = T.filter(a => tankHa(j, a) != null); if (!R.length) return ''; const last = R[R.length - 1].rig, ha = R.reduce((s, a) => s + tankHa(j, a), 0), w = R.reduce((s, a) => s + (+a.rig.tank_l || 0), 0), lha = lhaAt(j, S.sp);
   const li = RIDX(last.to); let rem = 0; for (let x = li + (last.th ? 0 : 1); x < ROWS.length; x++) rem += ROWS[x].len; if (last.th && li >= 0) rem -= ROWS[li].len / 2;
   const remHa = rem * j.width * 2 / 10000, tanks = Math.ceil(remHa * lha / S.tl * 10) / 10;
@@ -517,6 +538,7 @@ function drawJobs() { const el = $('#jobl'); if (!el) return;
     return `<div class="plan"><h4>${esc(j.name)}</h4><div class="small muted">${esc(j.note)}</div>
       <div class="cols" style="margin-top:6px"><label>I will drive at<select data-jsp="${j.id}">${j.speeds.map(v => `<option ${v === sp ? 'selected' : ''} value="${v}">${v} km/h</option>`).join('')}</select></label>
       <label>Tank size<select data-jt="${j.id}">${[400, 500, 600].map(v => `<option ${v === tl ? 'selected' : ''} value="${v}">${v} L</option>`).join('')}</select></label></div>
+      <label class="small" style="display:block;margin-top:6px">The boom sprays on the<select data-boom><option value="right" ${store.get('boomside', 'right') === 'right' ? 'selected' : ''}>right-hand side of the vehicle</option><option value="left" ${store.get('boomside', 'right') === 'left' ? 'selected' : ''}>left-hand side of the vehicle</option></select></label>
       <button class="btn ${SPD.on ? 'alt' : ''}" data-jspeed="1" style="margin-top:6px">${SPD.on ? 'Speedometer on (tap to turn off)' : '🚜 Show speedometer'}</button>
       <div class="small" style="margin-top:4px"><b>${sp} km/h = 100 m in ${t100} seconds</b> · ${lha} L water per ha · about <b>${planned} tanks</b> of ${tl} L for the job</div>
       <table class="tbl" style="margin-top:6px"><tr><th>Mix per ${tl} L tank at ${sp} km/h</th><th>Amount</th></tr>${mix}</table>
@@ -525,10 +547,12 @@ function drawJobs() { const el = $('#jobl'); if (!el) return;
       ${fin || S.form ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jadd="${j.id}">+1 tank done</button>${T.length ? `<button class="btn alt" data-jundo="${j.id}">Undo last</button><button class="btn alt" data-jfin="${j.id}">Job finished: check it</button>` : ''}</div>`}
       ${T.length ? `<details class="small" open><summary>Tank log</summary>${T.map((a, i) => { const h = tankHa(j, a); return `<div style="margin:3px 0">Tank ${i + 1}: ${esc(a.app_date)} · ${esc(a.rig.tank_l)} L${a.rig.speed ? ' at ' + esc(a.rig.speed) + ' km/h' : ''}${a.applied_by ? ' · ' + esc(a.applied_by) : ''}<br>${h != null ? `${esc(rowLab(a.rig.from))}${a.rig.fh ? ' (half)' : ''} to ${esc(rowLab(a.rig.to))}${a.rig.th ? ' (half)' : ''} · ${rF1(h)} ha · ${h > 0 ? rateTag(j, Math.round(a.rig.tank_l / h), lhaAt(j, a.rig.speed || S.sp)) : ''}` : '<span class="muted">Rows not recorded</span>'} <button class="btn alt sm" data-jrows="${a.id}" data-jj="${j.id}">${h != null ? 'Change rows or litres' : 'Add rows or litres'}</button></div>`; }).join('')}</details>` : ''}
       ${check}${fin ? `<button class="btn alt sm" data-jreopen="${j.id}" style="margin-top:6px">Reopen job</button>` : ''}</div>`; }).join(''); }
-$('#jobl').addEventListener('change', e => { const ff = e.target.closest('[data-jf]'); if (ff) { const card = ff.closest('.plan'); const j = JOBS.find(x => card && card.querySelector(`[data-jsave="${x.id}"]`)); if (j) { const F = jobSet(j).form; F[ff.dataset.jf] = ff.type === 'checkbox' ? ff.checked : ff.value; if (ff.dataset.jf === 'to') F.gps = false; drawJobs(); } return; }
+$('#jobl').addEventListener('change', e => { if (e.target.matches('[data-boom]')) { store.set('boomside', e.target.value); return; } const ff = e.target.closest('[data-jf]'); if (ff) { const card = ff.closest('.plan'); const j = JOBS.find(x => card && card.querySelector(`[data-jsave="${x.id}"]`)); if (j) { const F = jobSet(j).form; F[ff.dataset.jf] = ff.type === 'checkbox' ? ff.checked : ff.value; if (ff.dataset.jf === 'to') F.gps = false; drawJobs(); } return; }
   let t; if ((t = e.target.closest('[data-jt]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jt)).tl = +t.value; drawJobs(); } if ((t = e.target.closest('[data-jsp]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jsp)).sp = +t.value; drawJobs(); spdDraw(); } });
 $('#jobl').addEventListener('click', e => { let b; const job = id => JOBS.find(j => j.id === id);
   if (e.target.closest('[data-jspeed]')) { spdToggle(!SPD.on); return; }
+  if ((b = e.target.closest('[data-mark]'))) { const j = job(b.dataset.mj), card = b.closest('details'), f = RIDX(card.querySelector('[data-mf]').value), t = RIDX(card.querySelector('[data-mt]').value); if (t < f) { alert('The "to" row must be the same as or after the "from" row.'); return; }
+    const man = {}; for (let x = f; x <= t; x++) man[ROWS[x].k] = +b.dataset.mark; queue('apps', 'insert', { id: uuid(), app_date: today(), type: j.cat, area: j.where, blocks: [], products: [], note: `${j.name}: rows marked by hand`, rig: { job: j.id, cov: true, at: new Date().toISOString(), man } }); return; }
   const tanksOf = j => jobApps(j).filter(a => !a.rig.finished).sort((a, c) => tkey(a).localeCompare(tkey(c)));
   if ((b = e.target.closest('[data-jadd]'))) { const j = job(b.dataset.jadd); openRowForm(j, tanksOf(j)); return; }
   if ((b = e.target.closest('[data-jrows]'))) { const j = job(b.dataset.jj); openRowForm(j, tanksOf(j), b.dataset.jrows); return; }
@@ -550,15 +574,17 @@ const SPD = { on: false, id: null, buf: [], last: null, wl: null };
 function spdAim() { const j = JOBS[0]; return j ? jobSet(j).sp : null; }
 function spdDraw() { let d = $('#spd'); if (!SPD.on) { if (d) d.remove(); return; }
   if (!d) { d = document.createElement('div'); d.id = 'spd'; d.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;z-index:10000;background:#111;color:#fff;border-radius:14px;padding:6px 12px 8px;min-width:118px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35);font-family:system-ui,sans-serif;user-select:none';
-    d.title = 'Tap to turn the speedometer off'; d.onclick = () => { if (confirm('Turn the speedometer off?')) spdToggle(false); }; document.body.append(d); }
+    d.onclick = e => { if (e.target.closest('[data-cov]')) { covToggle(!COV.on); return; } if (e.target.closest('[data-spx]')) { if (COV.on) covToggle(false); spdToggle(false); } }; document.body.append(d); }
   const now = Date.now(), B = SPD.buf.filter(x => now - x.t <= 5000), aim = spdAim();
-  if (!B.length) { d.innerHTML = '<div style="font-size:13px;opacity:.8">Waiting for GPS…</div><div style="font-size:11px;opacity:.6">Go outside, phone face up</div>'; return; }
+  if (!B.length) { d.innerHTML = '<div style="font-size:13px;opacity:.8">Waiting for GPS…</div><div style="font-size:11px;opacity:.6">Go outside, phone face up</div><button data-spx aria-label="Turn the speedometer off" style="position:absolute;top:2px;left:4px;background:none;border:0;color:#aaa;font-size:16px">✕</button>'; return; }
   const v = B.reduce((a, x) => a + x.v, 0) / B.length, kmh = Math.max(0, v * 3.6), df = aim ? kmh - aim : 0, c = !aim || kmh < 0.5 ? '#fff' : Math.abs(df) < 0.35 ? '#3ddc84' : Math.abs(df) <= 0.7 ? '#ffc94d' : '#ff6b6b';
   const acc = SPD.last ? Math.round(SPD.last.acc) : null;
   d.innerHTML = `<div style="font-size:44px;font-weight:800;line-height:1;color:${c}">${kmh.toFixed(1)}</div><div style="font-size:12px;opacity:.85">km/h${aim ? ` · aim ${aim}` : ''}</div>`
     + (aim && kmh >= 0.5 ? `<div style="font-size:13px;font-weight:700;color:${c}">${Math.abs(df) < 0.35 ? '✓ spot on' : df > 0 ? '▼ slow down ' + df.toFixed(1) : '▲ speed up ' + (-df).toFixed(1)}</div>` : '')
-    + `<div style="font-size:10px;opacity:.55">5 s average${acc != null ? ` · GPS ±${acc} m` : ''}</div>`; }
-function spdFix(p) { const c = p.coords, t = p.timestamp || Date.now(); let v = (c.speed != null && isFinite(c.speed) && c.speed >= 0) ? c.speed : null;
+    + `<div style="font-size:10px;opacity:.55">5 s average${acc != null ? ` · GPS ±${acc} m` : ''}</div>`
+    + `<button data-cov style="margin-top:5px;width:100%;border:0;border-radius:9px;padding:7px 4px;font-weight:800;font-size:13px;background:${COV.on ? '#1a7f37' : '#444'};color:#fff">${COV.on ? '● Spraying: recording rows' : 'Spraying? Tap to record rows'}</button>`
+    + `<button data-spx aria-label="Turn the speedometer off" style="position:absolute;top:2px;left:4px;background:none;border:0;color:#aaa;font-size:16px">✕</button>`; }
+function spdFix(p) { const c = p.coords, t = p.timestamp || Date.now(); try { covFix(c); } catch (_) {} let v = (c.speed != null && isFinite(c.speed) && c.speed >= 0) ? c.speed : null;
   if (v == null && SPD.last && c.accuracy < 25) { const dt = (t - SPD.last.t) / 1000; if (dt >= 1) v = dist(SPD.last.lat, SPD.last.lon, c.latitude, c.longitude) / dt; }
   SPD.last = { t, lat: c.latitude, lon: c.longitude, acc: c.accuracy }; if (v != null) SPD.buf.push({ t: Date.now(), v }); SPD.buf = SPD.buf.filter(x => Date.now() - x.t <= 10000); spdDraw(); }
 async function spdToggle(on) { SPD.on = on; store.set('spd', on ? '1' : '');
