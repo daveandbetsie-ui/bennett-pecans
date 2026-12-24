@@ -458,6 +458,36 @@ function rowForm(j, S, T) { const F = S.form; const opt = sel => ROWS.map(x => `
     ${F.gps ? '<div class="small muted">Finish row filled in from your GPS position. Change it if it\'s wrong.</div>' : ''}
     <div class="small" style="margin:6px 0">${pv}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jsave="${j.id}">Save tank</button>${F.edit ? '' : `<button class="btn alt" data-jnorows="${j.id}">Save without rows</button>`}<button class="btn alt" data-jcancel="${j.id}">Cancel</button></div></div>`; }
+function hull(P) { P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = [];
+  for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of P.slice().reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); } return lo.slice(0, -1).concat(up.slice(0, -1)); }
+let JMAP = null;
+function jobMap(j, Tk) { if (!JMAP) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const pr = t => [t.lon * COSL, -t.lat]; T.forEach(t => { const [x, y] = pr(t); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+    const W = 360, pd = 16, sc = (W - 2 * pd) / Math.max(x1 - x0, y1 - y0), H = Math.round((y1 - y0) * sc + 2 * pd + 6), P = t => { const [x, y] = pr(t); return [pd + (x - x0) * sc, pd + (y - y0) * sc]; };
+    const by = (f) => { const m = new Map(); T.forEach(t => { const k = f(t); if (!m.has(k)) m.set(k, []); m.get(k).push(P(t)); }); return m; };
+    const poly = (pts, grow) => { const h = hull(pts), cx = h.reduce((a, p) => a + p[0], 0) / h.length, cy = h.reduce((a, p) => a + p[1], 0) / h.length; return { d: h.map(p => { const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * grow, p[1] + dy / l * grow].map(v => v.toFixed(1)).join(','); }).join(' '), cx, cy }; };
+    const rowsG = new Map(); T.forEach(t => { const k = t.o + '-R' + pad(t.r); if (!rowsG.has(k)) rowsG.set(k, []); rowsG.get(k).push(t); });
+    JMAP = { W, H, orch: [...by(t => t.o)].map(([k, v]) => ({ k, ...poly(v, 9) })), blk: [...by(t => t.b)].map(([k, v]) => ({ k, ...poly(v, 4) })),
+      rows: [...rowsG].map(([k, L]) => { L.sort((a, b) => a.t - b.t); const seg = []; for (let i = 1; i < L.length; i++) if (dist(L[i - 1].lat, L[i - 1].lon, L[i].lat, L[i].lon) < 25) seg.push([P(L[i - 1]), P(L[i])]); return { k, seg, n: seg.length }; }) }; }
+  const M = JMAP, R = Tk.filter(a => a.rig.from && a.rig.to); const st = {};
+  R.forEach(a => { const i = RIDX(a.rig.from), k = RIDX(a.rig.to); for (let x = i; x <= k && x >= 0; x++) { const key = ROWS[x].k, h = (x === i && a.rig.fh) || (x === k && a.rig.th); st[key] = st[key] === 'full' ? 'full' : h ? (st[key] === 'half' ? 'full' : 'half') : 'full'; } });
+  const done = Object.values(st).filter(v => v === 'full').length, half = Object.values(st).filter(v => v === 'half').length;
+  const ln = (a, b, c, w, dash) => `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"${dash ? ' stroke-dasharray="3 3"' : ''}/>`;
+  const pl = (sg, c, w) => sg.length ? `<path d="${sg.map(([a, b]) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`).join('')}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>` : '';
+  const rowsSvg = M.rows.map(r => { const s2 = st[r.k], h = Math.floor(r.n / 2);
+    if (s2 === 'full') return pl(r.seg, '#1a7f37', 3);
+    if (s2 === 'half') return pl(r.seg.slice(0, h), '#1a7f37', 3) + pl(r.seg.slice(h), '#f0a050', 1.8);
+    return pl(r.seg, '#f0a050', 1.8); }).join('');
+  return `<details class="small" open style="margin-top:8px"><summary><b>Map of rows sprayed</b></summary>
+    <svg viewBox="0 0 ${M.W} ${M.H}" width="100%" role="img" aria-label="Schematic of orchards P1 and P2 with blocks 1 to 6, showing rows already sprayed in green and rows still to do in orange" style="background:#f6f8f4;border-radius:8px;margin-top:4px">
+    ${M.orch.map(o => `<polygon points="${o.d}" fill="none" stroke="#344" stroke-width="1.6"/>`).join('')}
+    ${M.blk.map(b => `<polygon points="${b.d}" fill="none" stroke="#7a8a99" stroke-width="1" stroke-dasharray="5 3"/>`).join('')}
+    ${rowsSvg}
+    ${M.blk.map(b => `<text x="${b.cx.toFixed(1)}" y="${b.cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="#223" stroke="#fff" stroke-width="3" paint-order="stroke">B${esc(b.k)}</text>`).join('')}
+    ${M.orch.map(o => { const yMin = Math.min(...o.d.split(' ').map(p => +p.split(',')[1])); const xs = o.d.split(' ').filter(p => Math.abs(+p.split(',')[1] - yMin) < 0.01).map(p => +p.split(',')[0]); return `<text x="${xs[0].toFixed(1)}" y="${Math.max(11, yMin - 3).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#344" stroke="#f6f8f4" stroke-width="3" paint-order="stroke">${esc(o.k)}</text>`; }).join('')}
+    </svg>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px"><span><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="#1a7f37" stroke-width="3.2" stroke-linecap="round"/></svg> Sprayed (${done}${half ? ` + ${half} half` : ''} rows)</span><span><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="#f0a050" stroke-width="2.2" stroke-linecap="round"/></svg> Still to do (${ROWS.length - done - half} rows)</span></div>
+    ${R.length ? '' : '<div class="muted">Rows show green once you record which rows each tank covered.</div>'}</details>`; }
 function rowSum(j, S, T) { const R = T.filter(a => tankHa(j, a) != null); if (!R.length) return ''; const last = R[R.length - 1].rig, ha = R.reduce((s, a) => s + tankHa(j, a), 0), w = R.reduce((s, a) => s + (+a.rig.tank_l || 0), 0), lha = lhaAt(j, S.sp);
   const li = RIDX(last.to); let rem = 0; for (let x = li + (last.th ? 0 : 1); x < ROWS.length; x++) rem += ROWS[x].len; if (last.th && li >= 0) rem -= ROWS[li].len / 2;
   const remHa = rem * j.width * 2 / 10000, tanks = Math.ceil(remHa * lha / S.tl * 10) / 10;
@@ -490,7 +520,7 @@ function drawJobs() { const el = $('#jobl'); if (!el) return;
       <div class="small" style="margin-top:4px"><b>${sp} km/h = 100 m in ${t100} seconds</b> · ${lha} L water per ha · about <b>${planned} tanks</b> of ${tl} L for the job</div>
       <table class="tbl" style="margin-top:6px"><tr><th>Mix per ${tl} L tank at ${sp} km/h</th><th>Amount</th></tr>${mix}</table>
       <div style="margin:8px 0 2px;font-size:20px"><b>Tanks done: ${T.length}</b> <span class="small muted">of about ${planned}</span></div>
-      ${S.form ? rowForm(j, S, T) : ''}${rowSum(j, S, T)}
+      ${S.form ? rowForm(j, S, T) : ''}${rowSum(j, S, T)}${jobMap(j, T)}
       ${fin || S.form ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-jadd="${j.id}">+1 tank done</button>${T.length ? `<button class="btn alt" data-jundo="${j.id}">Undo last</button><button class="btn alt" data-jfin="${j.id}">Job finished: check it</button>` : ''}</div>`}
       ${T.length ? `<details class="small" open><summary>Tank log</summary>${T.map((a, i) => { const h = tankHa(j, a); return `<div style="margin:3px 0">Tank ${i + 1}: ${esc(a.app_date)} · ${esc(a.rig.tank_l)} L${a.rig.speed ? ' at ' + esc(a.rig.speed) + ' km/h' : ''}${a.applied_by ? ' · ' + esc(a.applied_by) : ''}<br>${h != null ? `${esc(rowLab(a.rig.from))}${a.rig.fh ? ' (half)' : ''} to ${esc(rowLab(a.rig.to))}${a.rig.th ? ' (half)' : ''} · ${rF1(h)} ha · ${h > 0 ? rateTag(j, Math.round(a.rig.tank_l / h), lhaAt(j, a.rig.speed || S.sp)) : ''}` : '<span class="muted">Rows not recorded</span>'} <button class="btn alt sm" data-jrows="${a.id}" data-jj="${j.id}">${h != null ? 'Change rows or litres' : 'Add rows or litres'}</button></div>`; }).join('')}</details>` : ''}
       ${check}${fin ? `<button class="btn alt sm" data-jreopen="${j.id}" style="margin-top:6px">Reopen job</button>` : ''}</div>`; }).join(''); }
