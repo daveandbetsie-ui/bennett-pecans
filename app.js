@@ -552,7 +552,7 @@ function drawJobs() { const el = $('#jobl'); if (!el) return;
         + (fin ? `<div class="small">Product used: ${j.rates.map((r, i) => esc(r.p) + ' ' + fmtQ(used[i], r.u)).join(', ')}.</div>` : ''); }
     return `<div class="plan"><h4>${esc(j.name)}</h4><div class="small muted">${esc(j.note)}</div>
       <div class="cols" style="margin-top:6px"><label>I will drive at<select data-jsp="${j.id}">${j.speeds.map(v => `<option ${v === sp ? 'selected' : ''} value="${v}">${v} km/h</option>`).join('')}</select></label>
-      <label>Tank size<select data-jt="${j.id}">${[400, 500, 600].map(v => `<option ${v === tl ? 'selected' : ''} value="${v}">${v} L</option>`).join('')}</select></label></div>
+      <label>Tank size<select data-jt="${j.id}">${[100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600].map(v => `<option ${v === tl ? 'selected' : ''} value="${v}">${v} L</option>`).join('')}</select></label></div>
       <label class="small" style="display:block;margin-top:6px">The boom sprays on the<select data-boom><option value="right" ${store.get('boomside', 'right') === 'right' ? 'selected' : ''}>right-hand side of the vehicle</option><option value="left" ${store.get('boomside', 'right') === 'left' ? 'selected' : ''}>left-hand side of the vehicle</option></select></label>
       <button class="btn ${SPD.on ? 'alt' : ''}" data-jspeed="1" style="margin-top:6px">${SPD.on ? 'Speedometer on (tap to turn off)' : '🚜 Show speedometer'}</button>
       <div class="small" style="margin-top:4px"><b>${sp} km/h = 100 m in ${t100} seconds</b> · ${lha} L water per ha · about <b>${planned} tanks</b> of ${tl} L for the job</div>
