@@ -517,6 +517,7 @@ function drawJobs() { const el = $('#jobl'); if (!el) return;
     return `<div class="plan"><h4>${esc(j.name)}</h4><div class="small muted">${esc(j.note)}</div>
       <div class="cols" style="margin-top:6px"><label>I will drive at<select data-jsp="${j.id}">${j.speeds.map(v => `<option ${v === sp ? 'selected' : ''} value="${v}">${v} km/h</option>`).join('')}</select></label>
       <label>Tank size<select data-jt="${j.id}">${[400, 500, 600].map(v => `<option ${v === tl ? 'selected' : ''} value="${v}">${v} L</option>`).join('')}</select></label></div>
+      <button class="btn ${SPD.on ? 'alt' : ''}" data-jspeed="1" style="margin-top:6px">${SPD.on ? 'Speedometer on (tap to turn off)' : '🚜 Show speedometer'}</button>
       <div class="small" style="margin-top:4px"><b>${sp} km/h = 100 m in ${t100} seconds</b> · ${lha} L water per ha · about <b>${planned} tanks</b> of ${tl} L for the job</div>
       <table class="tbl" style="margin-top:6px"><tr><th>Mix per ${tl} L tank at ${sp} km/h</th><th>Amount</th></tr>${mix}</table>
       <div style="margin:8px 0 2px;font-size:20px"><b>Tanks done: ${T.length}</b> <span class="small muted">of about ${planned}</span></div>
@@ -525,8 +526,9 @@ function drawJobs() { const el = $('#jobl'); if (!el) return;
       ${T.length ? `<details class="small" open><summary>Tank log</summary>${T.map((a, i) => { const h = tankHa(j, a); return `<div style="margin:3px 0">Tank ${i + 1}: ${esc(a.app_date)} · ${esc(a.rig.tank_l)} L${a.rig.speed ? ' at ' + esc(a.rig.speed) + ' km/h' : ''}${a.applied_by ? ' · ' + esc(a.applied_by) : ''}<br>${h != null ? `${esc(rowLab(a.rig.from))}${a.rig.fh ? ' (half)' : ''} to ${esc(rowLab(a.rig.to))}${a.rig.th ? ' (half)' : ''} · ${rF1(h)} ha · ${h > 0 ? rateTag(j, Math.round(a.rig.tank_l / h), lhaAt(j, a.rig.speed || S.sp)) : ''}` : '<span class="muted">Rows not recorded</span>'} <button class="btn alt sm" data-jrows="${a.id}" data-jj="${j.id}">${h != null ? 'Change rows or litres' : 'Add rows or litres'}</button></div>`; }).join('')}</details>` : ''}
       ${check}${fin ? `<button class="btn alt sm" data-jreopen="${j.id}" style="margin-top:6px">Reopen job</button>` : ''}</div>`; }).join(''); }
 $('#jobl').addEventListener('change', e => { const ff = e.target.closest('[data-jf]'); if (ff) { const card = ff.closest('.plan'); const j = JOBS.find(x => card && card.querySelector(`[data-jsave="${x.id}"]`)); if (j) { const F = jobSet(j).form; F[ff.dataset.jf] = ff.type === 'checkbox' ? ff.checked : ff.value; if (ff.dataset.jf === 'to') F.gps = false; drawJobs(); } return; }
-  let t; if ((t = e.target.closest('[data-jt]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jt)).tl = +t.value; drawJobs(); } if ((t = e.target.closest('[data-jsp]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jsp)).sp = +t.value; drawJobs(); } });
+  let t; if ((t = e.target.closest('[data-jt]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jt)).tl = +t.value; drawJobs(); } if ((t = e.target.closest('[data-jsp]'))) { jobSet(JOBS.find(j => j.id === t.dataset.jsp)).sp = +t.value; drawJobs(); spdDraw(); } });
 $('#jobl').addEventListener('click', e => { let b; const job = id => JOBS.find(j => j.id === id);
+  if (e.target.closest('[data-jspeed]')) { spdToggle(!SPD.on); return; }
   const tanksOf = j => jobApps(j).filter(a => !a.rig.finished).sort((a, c) => tkey(a).localeCompare(tkey(c)));
   if ((b = e.target.closest('[data-jadd]'))) { const j = job(b.dataset.jadd); openRowForm(j, tanksOf(j)); return; }
   if ((b = e.target.closest('[data-jrows]'))) { const j = job(b.dataset.jj); openRowForm(j, tanksOf(j), b.dataset.jrows); return; }
@@ -541,6 +543,32 @@ $('#jobl').addEventListener('click', e => { let b; const job = id => JOBS.find(j
   if ((b = e.target.closest('[data-jfin]'))) { const j = job(b.dataset.jfin); const ha = parseFloat((prompt(`Area actually sprayed, in hectares (whole job = ${j.ha} ha):`, String(j.ha)) || '').replace(',', '.')); if (!isFinite(ha) || ha <= 0) return;
     queue('apps', 'insert', { id: uuid(), app_date: today(), type: j.cat, area: j.where, blocks: [], products: [], note: `${j.name}: job finished`, rig: { job: j.id, finished: true, ha } }); return; }
   if ((b = e.target.closest('[data-jreopen]')) && confirmOnce(b, 'Tap again to reopen')) { const j = job(b.dataset.jreopen); jobApps(j).filter(a => a.rig.finished).forEach(a => queue('apps', 'delete', { id: a.id })); } });
+
+
+/* ---------- GPS speedometer (floating, top right) ---------- */
+const SPD = { on: false, id: null, buf: [], last: null, wl: null };
+function spdAim() { const j = JOBS[0]; return j ? jobSet(j).sp : null; }
+function spdDraw() { let d = $('#spd'); if (!SPD.on) { if (d) d.remove(); return; }
+  if (!d) { d = document.createElement('div'); d.id = 'spd'; d.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;z-index:10000;background:#111;color:#fff;border-radius:14px;padding:6px 12px 8px;min-width:118px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35);font-family:system-ui,sans-serif;user-select:none';
+    d.title = 'Tap to turn the speedometer off'; d.onclick = () => { if (confirm('Turn the speedometer off?')) spdToggle(false); }; document.body.append(d); }
+  const now = Date.now(), B = SPD.buf.filter(x => now - x.t <= 5000), aim = spdAim();
+  if (!B.length) { d.innerHTML = '<div style="font-size:13px;opacity:.8">Waiting for GPS…</div><div style="font-size:11px;opacity:.6">Go outside, phone face up</div>'; return; }
+  const v = B.reduce((a, x) => a + x.v, 0) / B.length, kmh = Math.max(0, v * 3.6), df = aim ? kmh - aim : 0, c = !aim || kmh < 0.5 ? '#fff' : Math.abs(df) < 0.35 ? '#3ddc84' : Math.abs(df) <= 0.7 ? '#ffc94d' : '#ff6b6b';
+  const acc = SPD.last ? Math.round(SPD.last.acc) : null;
+  d.innerHTML = `<div style="font-size:44px;font-weight:800;line-height:1;color:${c}">${kmh.toFixed(1)}</div><div style="font-size:12px;opacity:.85">km/h${aim ? ` · aim ${aim}` : ''}</div>`
+    + (aim && kmh >= 0.5 ? `<div style="font-size:13px;font-weight:700;color:${c}">${Math.abs(df) < 0.35 ? '✓ spot on' : df > 0 ? '▼ slow down ' + df.toFixed(1) : '▲ speed up ' + (-df).toFixed(1)}</div>` : '')
+    + `<div style="font-size:10px;opacity:.55">5 s average${acc != null ? ` · GPS ±${acc} m` : ''}</div>`; }
+function spdFix(p) { const c = p.coords, t = p.timestamp || Date.now(); let v = (c.speed != null && isFinite(c.speed) && c.speed >= 0) ? c.speed : null;
+  if (v == null && SPD.last && c.accuracy < 25) { const dt = (t - SPD.last.t) / 1000; if (dt >= 1) v = dist(SPD.last.lat, SPD.last.lon, c.latitude, c.longitude) / dt; }
+  SPD.last = { t, lat: c.latitude, lon: c.longitude, acc: c.accuracy }; if (v != null) SPD.buf.push({ t: Date.now(), v }); SPD.buf = SPD.buf.filter(x => Date.now() - x.t <= 10000); spdDraw(); }
+async function spdToggle(on) { SPD.on = on; store.set('spd', on ? '1' : '');
+  if (on) { if (!navigator.geolocation) { alert('This phone can\'t give a GPS position.'); SPD.on = false; return; }
+    SPD.id = navigator.geolocation.watchPosition(spdFix, e => { const d = $('#spd'); if (d) d.innerHTML = '<div style="font-size:13px">' + (e.code === 1 ? 'Location blocked: allow location for this app in the phone settings.' : 'No GPS signal yet') + '</div>'; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    SPD.tick = setInterval(spdDraw, 1000); try { SPD.wl = await navigator.wakeLock.request('screen'); } catch (_) {} }
+  else { if (SPD.id != null) navigator.geolocation.clearWatch(SPD.id); clearInterval(SPD.tick); SPD.id = null; SPD.buf = []; SPD.last = null; try { SPD.wl && SPD.wl.release(); } catch (_) {} SPD.wl = null; }
+  spdDraw(); drawJobs(); }
+document.addEventListener('visibilitychange', async () => { if (SPD.on && document.visibilityState === 'visible') { try { SPD.wl = await navigator.wakeLock.request('screen'); } catch (_) {} } });
+if (store.get('spd', '')) setTimeout(() => spdToggle(true), 500);
 
 /* ---------- spray / application builder: one tank mix or spreading, made of sections ---------- */
 const SECS = { N: 'Fertiliser', D: 'Disease control', I: 'Insect control', W: 'Weed & grass control' };
