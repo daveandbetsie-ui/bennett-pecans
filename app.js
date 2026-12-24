@@ -574,7 +574,7 @@ const SPD = { on: false, id: null, buf: [], last: null, wl: null };
 function spdAim() { const j = JOBS[0]; return j ? jobSet(j).sp : null; }
 function spdDraw() { let d = $('#spd'); if (!SPD.on) { if (d) d.remove(); return; }
   if (!d) { d = document.createElement('div'); d.id = 'spd'; d.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;z-index:10000;background:#111;color:#fff;border-radius:14px;padding:6px 12px 8px;min-width:118px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35);font-family:system-ui,sans-serif;user-select:none';
-    d.onclick = e => { if (e.target.closest('[data-cov]')) { covToggle(!COV.on); return; } if (e.target.closest('[data-spx]')) { if (COV.on) covToggle(false); spdToggle(false); } }; document.body.append(d); }
+    d.onclick = e => { if (e.target.closest('[data-cov]')) { covToggle(!COV.on); return; } if (e.target.closest('[data-spx]')) { if (COV.on) covToggle(false); spdToggle(false); } }; spdDrag(d); document.body.append(d); }
   const now = Date.now(), B = SPD.buf.filter(x => now - x.t <= 5000), aim = spdAim();
   if (!B.length) { d.innerHTML = '<div style="font-size:13px;opacity:.8">Waiting for GPS…</div><div style="font-size:11px;opacity:.6">Go outside, phone face up</div><button data-spx aria-label="Turn the speedometer off" style="position:absolute;top:2px;left:4px;background:none;border:0;color:#aaa;font-size:16px">✕</button>'; return; }
   const v = B.reduce((a, x) => a + x.v, 0) / B.length, kmh = Math.max(0, v * 3.6), df = aim ? kmh - aim : 0, c = !aim || kmh < 0.5 ? '#fff' : Math.abs(df) < 0.35 ? '#3ddc84' : Math.abs(df) <= 0.7 ? '#ffc94d' : '#ff6b6b';
@@ -584,6 +584,15 @@ function spdDraw() { let d = $('#spd'); if (!SPD.on) { if (d) d.remove(); return
     + `<div style="font-size:10px;opacity:.55">5 s average${acc != null ? ` · GPS ±${acc} m` : ''}</div>`
     + `<button data-cov style="margin-top:5px;width:100%;border:0;border-radius:9px;padding:7px 4px;font-weight:800;font-size:13px;background:${COV.on ? '#1a7f37' : '#444'};color:#fff">${COV.on ? '● Spraying: recording rows' : 'Spraying? Tap to record rows'}</button>`
     + `<button data-spx aria-label="Turn the speedometer off" style="position:absolute;top:2px;left:4px;background:none;border:0;color:#aaa;font-size:16px">✕</button>`; }
+function spdPlace(d) { const p = store.get('spdpos', ''); if (!p) return; const [x, y] = p.split(',').map(Number); const W = innerWidth, H = innerHeight;
+  d.style.right = 'auto'; d.style.left = Math.max(0, Math.min(W - d.offsetWidth, x * W)) + 'px'; d.style.top = Math.max(0, Math.min(H - d.offsetHeight, y * H)) + 'px'; }
+function spdDrag(d) { d.style.touchAction = 'none'; d.style.cursor = 'grab'; let st = null;
+  d.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = d.getBoundingClientRect(); st = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false }; d.setPointerCapture(e.pointerId); });
+  d.addEventListener('pointermove', e => { if (!st || e.pointerId !== st.id) return; const W = innerWidth, H = innerHeight, x = Math.max(0, Math.min(W - d.offsetWidth, e.clientX - st.dx)), y = Math.max(0, Math.min(H - d.offsetHeight, e.clientY - st.dy));
+    st.moved = true; d.style.right = 'auto'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.opacity = '.85'; });
+  const end = e => { if (!st || e.pointerId !== st.id) return; d.style.opacity = ''; if (st.moved) { const r = d.getBoundingClientRect(); store.set('spdpos', (r.left / innerWidth).toFixed(3) + ',' + (r.top / innerHeight).toFixed(3)); } st = null; };
+  d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
+  requestAnimationFrame(() => spdPlace(d)); addEventListener('resize', () => spdPlace(d)); }
 function spdFix(p) { const c = p.coords, t = p.timestamp || Date.now(); try { covFix(c); } catch (_) {} let v = (c.speed != null && isFinite(c.speed) && c.speed >= 0) ? c.speed : null;
   if (v == null && SPD.last && c.accuracy < 25) { const dt = (t - SPD.last.t) / 1000; if (dt >= 1) v = dist(SPD.last.lat, SPD.last.lon, c.latitude, c.longitude) / dt; }
   SPD.last = { t, lat: c.latitude, lon: c.longitude, acc: c.accuracy }; if (v != null) SPD.buf.push({ t: Date.now(), v }); SPD.buf = SPD.buf.filter(x => Date.now() - x.t <= 10000); spdDraw(); }
@@ -594,7 +603,7 @@ async function spdToggle(on) { SPD.on = on; store.set('spd', on ? '1' : '');
   else { if (SPD.id != null) navigator.geolocation.clearWatch(SPD.id); clearInterval(SPD.tick); SPD.id = null; SPD.buf = []; SPD.last = null; try { SPD.wl && SPD.wl.release(); } catch (_) {} SPD.wl = null; }
   spdDraw(); drawJobs(); }
 document.addEventListener('visibilitychange', async () => { if (SPD.on && document.visibilityState === 'visible') { try { SPD.wl = await navigator.wakeLock.request('screen'); } catch (_) {} } });
-if (store.get('spd', '')) setTimeout(() => spdToggle(true), 500);
+if (store.get('spd', '') || location.hash === '#feed') setTimeout(() => spdToggle(true), 500);
 
 /* ---------- spray / application builder: one tank mix or spreading, made of sections ---------- */
 const SECS = { N: 'Fertiliser', D: 'Disease control', I: 'Insect control', W: 'Weed & grass control' };
