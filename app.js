@@ -203,16 +203,15 @@ $('#kcam').onchange = e => { kPhoto(e.target.files[0]); e.target.value = ''; };
 $('#kgal').onchange = e => { kPhoto(e.target.files[0]); e.target.value = ''; };
 $('#khere').onclick = async () => { if (!KD.blob) return; const box = $('#kans'), btn = $('#khere');
   if (!navigator.onLine) { box.innerHTML = '<p class="small">No signal. Try again when you have signal.</p>'; return; }
-  btn.disabled = true; box.innerHTML = '<p class="small">🩺 Looking at the photo… about 10–30 seconds.</p>';
+  const stop = busyStart(box, btn);
   const note = $('#knote').value.trim();
   const prompt = `Cattle Doctor (beef cattle on a farm at Oliviershoek near Bergville, KwaZulu-Natal, South Africa; summer rainfall, ticks common; tick-borne diseases such as redwater, gallsickness and heartwater occur). It is ${MONTHS[new Date().getMonth()]}. The photo shows one of our cattle.${note ? ' What we noticed: ' + note + '.' : ''} Tell me whether anything is actually wrong; if the animal looks healthy, say so plainly. If something is wrong, give the most likely problem, how sure you are, what else it could be, how urgent it is, and what to do. Our medicine kit: Maxitet LA and Maxitet 10% (oxytetracycline, 1 ml per 10 kg), Rednil (diminazene, 1 ml per 20 kg, max 57 ml), Duplocillin, steroid-free eye ointment or tetracycline eye powder, anti-inflammatory from the vet, vitamin B-complex, tick pour-on, wound spray. Say which of these fits and when to call the vet. If it could be foot-and-mouth, lumpy skin or anthrax, say to call the state vet and not move animals.`;
   try { const img = await b64blob(KD.blob); const { data: id, error } = await sb.rpc('doctor_ask', { p_farm: FARM.cur, p_img: img, p_part: 'cattle', p_prompt: prompt });
     if (error) throw new Error(error.message.replace(/^.*?:\s*/, ''));
     const t0 = Date.now(); let r; while (Date.now() - t0 < 150000) { await new Promise(z => setTimeout(z, 3000)); const q = await sb.rpc('doctor_result', { p_id: id }); r = q.data; if (r && r.status !== 'pending') break; }
     if (!r || r.status === 'pending') throw new Error('No answer yet. Try again in a minute.'); if (r.status === 'error') throw new Error(r.answer || 'Something went wrong.');
-    KD.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Cattle Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from a photo: check with your vet before treating, especially if the animal is very sick.</div></div>`; $('#kuse').hidden = false;
-  } catch (e) { box.innerHTML = `<p class="small" style="color:#b42318">${esc(e.message)}</p>`; }
-  btn.disabled = false; };
+    stop(); KD.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Cattle Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from a photo: check with your vet before treating, especially if the animal is very sick.</div></div>`; $('#kuse').hidden = false;
+  } catch (e) { stop(); box.innerHTML = `<p class="small" style="color:#b42318">${esc(e.message)}</p>`; } };
 $('#kuse').onclick = async () => { cInit(); if (KD.blob) { const k = 'local:' + uuid(); await idb.put(k, KD.blob); urlCache.set('photos' + k, URL.createObjectURL(KD.blob)); cPhotos.push(k); $('#cphprev').innerHTML = cPhotos.map(x => `<img src="${urlCache.get('photos' + x)}" alt="Photo">`).join(''); }
   CF.signs.value = $('#knote').value.trim(); if (KD.answer) CF.note.value = 'Cattle Doctor: ' + KD.answer.replace(/\s+/g, ' ').slice(0, 300);
   KD.blob = null; $('#kprev').innerHTML = ''; $('#kask').hidden = true; $('#knote').value = ''; CF.tag.focus(); CF.scrollIntoView({ behavior: 'smooth' }); };
@@ -247,20 +246,23 @@ $('#dpart').onchange = drMatch;
 function drPrompt() { const m = window.DOCTOR.months[new Date().getMonth() + 1]; const part = $('#dpart').selectedOptions[0].textContent.toLowerCase(), note = $('#dnote').value.trim();
   return `Tree Doctor (Draken Farming pecan orchard, Oliviershoek near Bergville, KwaZulu-Natal, South Africa; summer rainfall, about 1,200 m altitude). It is ${MONTHS[new Date().getMonth()]}, ${m.stage.toLowerCase()}. The photo shows ${part} of a pecan tree.${note ? ' What I noticed: ' + note + '.' : ''} Please tell me whether anything is actually wrong. It may well be healthy or normal for this stage; if so, say so plainly and don't invent a problem. If something is wrong, say what it most likely is (pest, disease, nutrient problem or something else), how sure you are and what else it could be, how serious it is, and exactly what I should do about it. If a spray is needed, name products registered for pecans in South Africa and the rate, and say what to check with my agronomist.`; }
 
+function busyStart(box, btn) { const t0 = Date.now(), old = btn.innerHTML; const msgs = ['Looking at the photo…', 'Checking for pests and diseases…', 'Comparing with this time of year…', 'Writing the advice…'];
+  const tick = () => { const s2 = Math.floor((Date.now() - t0) / 1000); btn.innerHTML = `<span class="spin"></span> Diagnosing… ${s2} s`;
+    box.innerHTML = `<div class="busy"><span class="spin big"></span><div><b>${msgs[Math.min(msgs.length - 1, Math.floor(s2 / 8))]}</b><div class="small muted">${s2} seconds so far · usually 10–30 seconds. You can leave this page open.</div></div></div>`; };
+  tick(); const id = setInterval(tick, 1000); btn.disabled = true; return () => { clearInterval(id); btn.innerHTML = old; btn.disabled = false; }; }
 const b64blob = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
 const mdLite = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#+\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[-*]\s+/gm, '• ').replace(/\n/g, '<br>');
 $('#dhere').onclick = async () => { if (!DR.blob) return; const box = $('#dans'), btn = $('#dhere');
   if (!navigator.onLine) { box.innerHTML = '<p class="small">No signal. Log it in the field log now and diagnose it later, or try again when you have signal.</p>'; return; }
-  btn.disabled = true; box.innerHTML = '<p class="small">🩺 Looking at the photo… this takes about 10–30 seconds.</p>';
+  const stop = busyStart(box, btn);
   try { const img = await b64blob(DR.blob); const { data: id, error } = await sb.rpc('doctor_ask', { p_farm: FARM.cur, p_img: img, p_part: $('#dpart').value, p_prompt: drPrompt() });
     if (error) throw new Error(/does not exist|schema cache|PGRST20/.test(error.message + (error.code || '')) ? 'The Tree Doctor isn\'t switched on yet: the database step (doctor.sql) still has to be run.' : error.message.replace(/^.*?:\s*/, ''));
     const t0 = Date.now(); let r;
     while (Date.now() - t0 < 150000) { await new Promise(z => setTimeout(z, 3000)); const q = await sb.rpc('doctor_result', { p_id: id }); r = q.data; if (r && r.status !== 'pending') break; }
     if (!r || r.status === 'pending') throw new Error('No answer yet. Try again in a minute.');
     if (r.status === 'error') throw new Error(r.answer || 'Something went wrong.');
-    DR.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Tree Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from the photo: check with Shortlands or your vet before spraying or treating.</div></div>`;
-  } catch (e) { box.innerHTML = `<p class="small" style="color:#b42318">${esc(e.message)}</p>`; }
-  btn.disabled = false; };
+    stop(); DR.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Tree Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from the photo: check with Shortlands or your vet before spraying or treating.</div></div>`;
+  } catch (e) { stop(); box.innerHTML = `<p class="small" style="color:#b42318">${esc(e.message)}</p>`; } };
 $('#dclaude').onclick = async () => { if (!DR.blob) return; const text = drPrompt(), file = new File([DR.blob], 'tree-doctor.jpg', { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text, title: 'Tree Doctor' }); $('#dmsg').textContent = 'In the share list, pick the Claude app. The question goes with the photo. If it doesn\'t appear in the message box, paste it (it\'s also copied).'; try { await navigator.clipboard.writeText(text); } catch (_) {} return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text); } catch (_) {} const a = document.createElement('a'); a.href = URL.createObjectURL(DR.blob); a.download = 'tree-doctor.jpg'; a.click();
