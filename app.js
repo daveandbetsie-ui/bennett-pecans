@@ -195,6 +195,27 @@ $('#cattle').addEventListener('click', e => { const b = e.target.closest('[data-
   if (b.dataset.cdo) { const r = rows.cattle_treat.find(x => x.id === b.dataset.cdo); if (r) cDoPlanned(r); }
   else if (b.dataset.cskip) { if (confirmOnce(b, 'Tap again to cancel it')) queue('cattle_treat', 'delete', { id: b.dataset.cskip }); }
   else if (b.dataset.ctag) { $('#cq').value = b.dataset.ctag; drawCattle(); } });
+
+/* Cattle Doctor photo diagnosis (same Claude set-up as Tree Doctor) */
+const KD = { blob: null, answer: null };
+async function kPhoto(fl) { if (!fl) return; KD.blob = await shrink(fl); KD.answer = null; $('#kprev').innerHTML = `<img src="${URL.createObjectURL(KD.blob)}" alt="Photo of the animal">`; $('#kask').hidden = false; $('#kans').innerHTML = ''; $('#kuse').hidden = true; }
+$('#kcam').onchange = e => { kPhoto(e.target.files[0]); e.target.value = ''; };
+$('#kgal').onchange = e => { kPhoto(e.target.files[0]); e.target.value = ''; };
+$('#khere').onclick = async () => { if (!KD.blob) return; const box = $('#kans'), btn = $('#khere');
+  if (!navigator.onLine) { box.innerHTML = '<p class="small">No signal. Try again when you have signal.</p>'; return; }
+  btn.disabled = true; box.innerHTML = '<p class="small">🩺 Looking at the photo… about 10–30 seconds.</p>';
+  const note = $('#knote').value.trim();
+  const prompt = `Cattle Doctor (beef cattle on a farm at Oliviershoek near Bergville, KwaZulu-Natal, South Africa; summer rainfall, ticks common; tick-borne diseases such as redwater, gallsickness and heartwater occur). It is ${MONTHS[new Date().getMonth()]}. The photo shows one of our cattle.${note ? ' What we noticed: ' + note + '.' : ''} Tell me whether anything is actually wrong; if the animal looks healthy, say so plainly. If something is wrong, give the most likely problem, how sure you are, what else it could be, how urgent it is, and what to do. Our medicine kit: Maxitet LA and Maxitet 10% (oxytetracycline, 1 ml per 10 kg), Rednil (diminazene, 1 ml per 20 kg, max 57 ml), Duplocillin, steroid-free eye ointment or tetracycline eye powder, anti-inflammatory from the vet, vitamin B-complex, tick pour-on, wound spray. Say which of these fits and when to call the vet. If it could be foot-and-mouth, lumpy skin or anthrax, say to call the state vet and not move animals.`;
+  try { const img = await b64blob(KD.blob); const { data: id, error } = await sb.rpc('doctor_ask', { p_farm: FARM.cur, p_img: img, p_part: 'cattle', p_prompt: prompt });
+    if (error) throw new Error(error.message.replace(/^.*?:\s*/, ''));
+    const t0 = Date.now(); let r; while (Date.now() - t0 < 150000) { await new Promise(z => setTimeout(z, 3000)); const q = await sb.rpc('doctor_result', { p_id: id }); r = q.data; if (r && r.status !== 'pending') break; }
+    if (!r || r.status === 'pending') throw new Error('No answer yet. Try again in a minute.'); if (r.status === 'error') throw new Error(r.answer || 'Something went wrong.');
+    KD.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Cattle Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from a photo: check with your vet before treating, especially if the animal is very sick.</div></div>`; $('#kuse').hidden = false;
+  } catch (e) { box.innerHTML = `<p class="small" style="color:#b42318">${esc(e.message)}</p>`; }
+  btn.disabled = false; };
+$('#kuse').onclick = async () => { cInit(); if (KD.blob) { const k = 'local:' + uuid(); await idb.put(k, KD.blob); urlCache.set('photos' + k, URL.createObjectURL(KD.blob)); cPhotos.push(k); $('#cphprev').innerHTML = cPhotos.map(x => `<img src="${urlCache.get('photos' + x)}" alt="Photo">`).join(''); }
+  CF.signs.value = $('#knote').value.trim(); if (KD.answer) CF.note.value = 'Cattle Doctor: ' + KD.answer.replace(/\s+/g, ' ').slice(0, 300);
+  KD.blob = null; $('#kprev').innerHTML = ''; $('#kask').hidden = true; $('#knote').value = ''; CF.tag.focus(); CF.scrollIntoView({ behavior: 'smooth' }); };
 /* field log trends */
 function drawOTrend() { const el = $('#otrend'); if (!el) return; const L = rows.obs || []; if (!L.length) { el.innerHTML = '<p class="small muted">Trends show once problems are logged.</p>'; return; }
   const cnt = (arr, f) => { const m = new Map(); arr.forEach(r => [].concat(f(r) || []).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return [...m].sort((a, b) => b[1] - a[1]); };

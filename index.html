@@ -38,7 +38,7 @@
 <header>
   <div class="hrow"><span class="logo"><img src="icons/mark.png" alt=""></span><h1 id="farmh"><span id="farmname">Draken Farming</span><select id="farmsel" aria-label="Choose farm" hidden></select></h1><span id="sync" class="st">…</span><button id="menu" class="hb" aria-label="Account">⋯</button></div>
   <nav id="tabs">
-    <button data-v="map" aria-selected="true">Map</button><button data-v="doctor">🩺 Tree Doctor</button>
+    <button data-v="map" aria-selected="true">Map</button><button data-v="doctor">🩺 Tree Doctor</button><button data-v="cattle">🐄 Cattle Doctor</button>
     <button data-v="obs">Field log</button>
     <button data-v="feed">Sprays &amp; fert.</button>
     
@@ -47,15 +47,25 @@
     <button data-v="rain">Rainfall</button>
     <button data-v="probes">Probes</button>
     <button data-v="blocks">Irrigation</button>
-    <button data-v="cattle">🐄 Cattle</button><button data-v="files">Documents</button><button data-v="clock" id="ctab" hidden>Clock in</button><button data-v="wages" id="wtab" hidden>Wages</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
+    <button data-v="files">Documents</button><button data-v="clock" id="ctab" hidden>Clock in</button><button data-v="wages" id="wtab" hidden>Wages</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
   </nav>
 </header>
 <div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="farmsbtn">Farms &amp; sharing</button><button class="btn alt" id="out">Sign out</button></div>
 
 <section class="view" id="farms"><div class="wrap" id="farmsp"></div></section>
 <section class="view" id="cattle"><div class="wrap">
-  <h2>🐄 Cattle</h2>
+  <h2>🐄 Cattle Doctor</h2>
   <div class="panel" id="cdue" hidden></div>
+  <div class="panel f"><h3 style="margin-top:0">Something wrong with an animal? Take a photo</h3>
+    <p class="small muted">An eye, nose, foot, skin, dung or the whole animal. Get a diagnosis and what to do.</p>
+    <div class="cols"><label class="ph">📷 Take a photo<input type="file" id="kcam" accept="image/*" capture="environment"></label><label class="ph">🖼️ From gallery<input type="file" id="kgal" accept="image/*"></label></div>
+    <div id="kprev" class="phs"></div>
+    <div id="kask" hidden>
+      <label>What did you notice? (optional)<input id="knote" placeholder="e.g. limping on back left leg since yesterday, off feed"></label>
+      <button class="btn" id="khere" type="button" style="margin-top:6px">🩺 Diagnose this photo</button>
+      <div id="kans"></div>
+      <button class="btn alt" id="kuse" type="button" style="margin-top:6px" hidden>Record a treatment for this animal</button>
+    </div></div>
   <div class="panel"><h3 style="margin-top:0">Treat an animal</h3>
   <form class="f" id="ctf">
     <div class="cols"><label>Date<input type="date" name="date" required></label><label>Brand / owner<select name="owner"></select></label></div>
