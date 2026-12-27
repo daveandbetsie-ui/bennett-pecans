@@ -1064,7 +1064,14 @@ const wPeople = s => { const has = new Set(wDays(s).map(d => d.worker)); return 
 const wRate = () => { const w = rows.wage_workers.find(x => x.active !== false); return w ? +w.rate : 220; };
 const wTel = p => String(p || '').replace(/\D/g, '').replace(/^0027/, '27').replace(/^0/, '27');
 const wQueue = (t, op, row) => { WG.ver++; return queue(t, op, row); };
-function wagesShow() { if (!WG.start) WG.start = wSat(today()); drawWages(); loadWages(); }
+function wagesShow() { if (!WG.start) WG.start = wSat(today()); drawWages(); loadWages(); loadWPhotos(); }
+/* Photos live in the private storage bucket (Dave and Betsie only): wages-face/<worker>.jpg and wages-card/<worker>.jpg */
+const WP = { face: new Map(), card: new Set(), open: null, pick: null, unl: 0, view: null };
+const wPath = (k, id) => `wages-${k}/${id}.jpg`;
+async function loadWPhotos() { if (!navigator.onLine || !V.member) return; const st = sb.storage.from('private');
+  try { const [f, c] = await Promise.all(['wages-face', 'wages-card'].map(d => st.list(d, { limit: 1000 }))); if (f.error || c.error) return;
+    const ids = L => (L || []).filter(x => x.name.endsWith('.jpg')).map(x => x.name.slice(0, -4)); WP.card = new Set(ids(c.data));
+    const fi = ids(f.data); const m = new Map(); if (fi.length) { const { data } = await st.createSignedUrls(fi.map(i => wPath('face', i)), 3600); (data || []).forEach((d, i) => d.signedUrl && m.set(fi[i], d.signedUrl)); } WP.face = m; drawWages(); } catch (e) { } }
 async function loadWages() { if (!navigator.onLine || !V.member) return; const s = WG.start, v = WG.ver, a = wAdd(s, -7), b = wAdd(s, 13);
   const [w, d] = await Promise.all([sb.from('wage_workers').select('*'), sb.from('wage_days').select('*').gte('day', a).lte('day', b)]).catch(e => [{ error: e }, {}]);
   if (w.error || d.error) { const m = [w.error, d.error].map(e => e ? (e.code || '') + ' ' + e.message : '').join(' '); if (/does not exist|schema cache|PGRST205|42P01/.test(m)) { WG.ok = false; WG.setup = true; store.set('wagesOk', false); } drawWages(); return; }
@@ -1083,7 +1090,8 @@ function drawWages() { if (!WG.start) return; const s = WG.start, fri = wAdd(s, 
   $('#wlist').innerHTML = P.length ? P.map(w => { const mine = dd.map(d => by.get(w.id + d)).filter(Boolean);
     return `<div class="wcard"><div class="wtop"><b>${esc(w.name)}</b><span>${mine.length} day${mine.length === 1 ? '' : 's'} · <b>${wR(mine.reduce((a, d) => a + +d.rate, 0))}</b></span></div><div class="wdays">${dd.map(d => { const r = by.get(w.id + d), k = r ? r.work : ''; return `<button class="${k}" data-ww="${esc(w.id)}" data-wd="${d}" aria-label="${esc(w.name)}, ${wFmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${k || 'not working'}"><small>${wFmt(d, { weekday: 'short' }).slice(0, 3)}</small>${k ? k[0].toUpperCase() : '–'}</button>`; }).join('')}</div></div>`; }).join('') : '<p class="muted">No workers yet. Add them below.</p>';
   const A = rows.wage_workers.filter(w => w.active !== false).sort((a, b) => a.name.localeCompare(b.name));
-  $('#wwork').innerHTML = A.map(w => `<div class="doc"><div style="flex:1"><b>${esc(w.name)}</b><div class="small">${w.phone ? `<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a>` : '<span class="muted">No number</span>'}</div></div><button class="btn alt sm" data-wx="${esc(w.id)}">Remove</button></div>`).join('');
+  $('#wwork').innerHTML = A.map(w => { const f = WP.face.get(w.id), has = WP.card.has(w.id), row = (k, t) => `<div class="wph"><b>${t}</b><div class="links"><button class="btn alt sm" data-wp="cam" data-k="${k}">Take photo</button><button class="btn alt sm" data-wp="gal" data-k="${k}">From gallery</button>${(k === 'face' ? f : has) ? `${k === 'card' ? '<button class="btn sm" data-wp="see" data-k="card">🔒 View</button>' : ''}<button class="btn alt sm" data-wp="del" data-k="${k}">Delete</button>` : ''}</div></div>`;
+    return `<div class="wrk" data-wid="${esc(w.id)}"><div class="doc">${f ? `<img class="wface" src="${esc(f)}" alt="Photo of ${esc(w.name)}">` : `<span class="wface">${esc(w.name.slice(0, 1).toUpperCase())}</span>`}<div style="flex:1"><b>${esc(w.name)}</b><div class="small">${w.phone ? `<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a>` : '<span class="muted">No number</span>'}${has ? ' · bank card saved' : ''}</div></div><button class="btn alt sm" data-wp="open" aria-expanded="${WP.open === w.id}">Photos</button></div>${WP.open === w.id ? `<div class="panel">${row('face', 'Photo of the person')}${row('card', 'Bank card')}<p class="small muted">Front of the card only. Never photograph the back, because of the 3-digit code.</p><button class="btn alt sm" data-wx="${esc(w.id)}">Remove worker</button></div>` : ''}</div>`; }).join('');
   if (document.activeElement !== $('#wrate').rate) $('#wrate').rate.value = wRate();
   const can = 'contacts' in navigator && 'ContactsManager' in window; $('#wpick').hidden = !can; if (!can) $('#wpickn').textContent = 'To pick straight from your contacts, open this app on your Android phone. On this device, type them in here.'; }
 function wSet(worker, day, work) { const id = `${worker}_${day}`, w = rows.wage_workers.find(x => x.id === worker), old = rows.wage_days.find(d => d.id === id);
@@ -1109,7 +1117,38 @@ $('#wadd').onsubmit = e => { e.preventDefault(); const f = e.target; const ok = 
 $('#wrate').onsubmit = e => { e.preventDefault(); const r = +String(e.target.rate.value).replace(',', '.'); if (!(r > 0)) return; e.target.rate.blur();
   rows.wage_workers.filter(w => w.active !== false && +w.rate !== r).map(w => w.id).forEach(id => wQueue('wage_workers', 'update', { id, rate: r }));
   rows.wage_days.filter(d => d.day >= WG.start && +d.rate !== r).map(d => d.id).forEach(id => wQueue('wage_days', 'update', { id, rate: r })); toast(`Pay per day is now ${wR(r)}`); };
-$('#wwork').addEventListener('click', e => { const b = e.target.closest('[data-wx]'); if (b && confirmOnce(b, 'Tap again')) wQueue('wage_workers', 'update', { id: b.dataset.wx, active: false }); });
+async function wDelPhoto(k, id) { const { error } = await sb.storage.from('private').remove([wPath(k, id)]).then(r => r, e => ({ error: e })); if (error) return false; WP[k].delete(id); return true; }
+$('#wwork').addEventListener('click', async e => { const m = $('#wphm'), box = e.target.closest('[data-wid]'); if (!box) return; const id = box.dataset.wid;
+  const x = e.target.closest('[data-wx]'); if (x) { if (!confirmOnce(x, 'Tap again: also deletes the photos')) return;
+    if (!navigator.onLine) { m.textContent = 'Removing a worker needs signal, so the photos can be deleted too.'; return; }
+    for (const k of ['face', 'card']) if (!await wDelPhoto(k, id)) { m.textContent = 'The photos could not be deleted, so the worker was not removed. Try again.'; return; }
+    WP.open = null; wQueue('wage_workers', 'update', { id, active: false }); m.textContent = 'Worker removed and photos deleted. Days already worked are kept.'; return; }
+  const b = e.target.closest('[data-wp]'); if (!b) return; const { wp, k } = b.dataset;
+  if (wp === 'open') { WP.open = WP.open === id ? null : id; drawWages(); return; }
+  if (wp === 'cam' || wp === 'gal') { if (!navigator.onLine) { m.textContent = 'Saving photos needs signal.'; return; } WP.pick = { id, k }; const i = $(wp === 'cam' ? '#wcam' : '#wgal'); i.value = ''; i.click(); return; }
+  if (wp === 'del') { if (!confirmOnce(b, 'Tap again to delete')) return; m.textContent = await wDelPhoto(k, id) ? 'Photo deleted.' : 'Not deleted. Check your signal and try again.'; drawWages(); return; }
+  if (wp === 'see') wSee(id); });
+for (const s of ['#wcam', '#wgal']) $(s).onchange = async e => { const file = e.target.files[0], p = WP.pick, m = $('#wphm'); if (!file || !p) return; m.textContent = 'Saving photo…';
+  const blob = await shrink(file); if (blob.type !== 'image/jpeg') { m.textContent = 'That picture could not be read. Take a new photo instead.'; return; }
+  const { error } = await sb.storage.from('private').upload(wPath(p.k, p.id), blob, { contentType: 'image/jpeg', upsert: true, cacheControl: '0' }).then(r => r, x => ({ error: x }));
+  if (error) { m.textContent = 'Photo not saved: ' + error.message; return; } m.textContent = 'Photo saved.'; if (p.k === 'card') WP.card.add(p.id); else WP.face.set(p.id, URL.createObjectURL(blob)); drawWages(); };
+/* Viewing a bank card uses the same PIN / fingerprint as the Private tab */
+function wClose() { WP.view = null; $('#wview').hidden = true; $('#wvimg').hidden = true; $('#wvimg').removeAttribute('src'); $('#wvpin').reset(); }
+async function wSee(id) { const w = rows.wage_workers.find(x => x.id === id), c = store.get(vKey(), {}); WP.view = id;
+  $('#wvt').textContent = `Bank card: ${w ? w.name : ''}`; $('#wvm').textContent = ''; $('#wvpin').hidden = true; $('#wvimg').hidden = true; $('#wview').hidden = false;
+  if (Date.now() < WP.unl) return wImg();
+  if (!c.hash) { $('#wvm').textContent = 'First choose a PIN: open the Private tab, set your PIN, then come back here.'; return; }
+  $('#wvpin').hidden = false;
+  if (c.cred) { try { await navigator.credentials.get({ publicKey: { challenge: rnd(32), allowCredentials: [{ type: 'public-key', id: unb64(c.cred) }], userVerification: 'required', timeout: 60000 } }); if (WP.view === id) { WP.unl = Date.now() + 2 * 60e3; wImg(); } } catch (e) { $('#wvm').textContent = 'Use your PIN instead.'; } } }
+async function wImg() { const id = WP.view; $('#wvpin').hidden = true; $('#wvm').textContent = 'Opening…';
+  const { data, error } = await sb.storage.from('private').createSignedUrl(wPath('card', id), 60).then(r => r, x => ({ error: x })); if (WP.view !== id) return;
+  if (error || !data) { $('#wvm').textContent = 'Could not open the photo. Check your signal.'; return; } $('#wvm').textContent = ''; $('#wvimg').src = data.signedUrl; $('#wvimg').alt = 'Bank card photo'; $('#wvimg').hidden = false; }
+$('#wvpin').onsubmit = async e => { e.preventDefault(); const f = e.target, c = store.get(vKey(), {});
+  if (await pinHash(f.pin.value, c.salt) === c.hash) { c.bad = 0; store.set(vKey(), c); f.reset(); WP.unl = Date.now() + 2 * 60e3; wImg(); return; }
+  c.bad = (c.bad || 0) + 1; f.reset(); if (c.bad >= 5) { store.set(vKey(), {}); await sb.auth.signOut(); store.set('wasIn', false); location.reload(); return; }
+  store.set(vKey(), c); $('#wvm').textContent = `Wrong PIN. ${5 - c.bad} tries left.`; };
+$('#wvx').onclick = wClose;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { WP.unl = 0; if (!$('#wvimg').hidden) wClose(); } });
 
 /* ---------- redraw ---------- */
 function redraw(t) { if (t === 'wage_workers' || t === 'wage_days') { drawWages(); return; } if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } if (t === 'apps') drawJobs(); }
