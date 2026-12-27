@@ -367,11 +367,12 @@ $('#bnav').addEventListener('click', e => { const b = e.target.closest('[data-na
   else if (n === 'plant') { show('plant'); drawIdeas($('#pidea'), 'planting'); } else show(n); });
 document.addEventListener('click', e => { const b = e.target.closest('.dsw [data-v2]'); if (b) show(b.dataset.v2); });
 addEventListener('resize', navUI);
-/* Phones close apps in the background. Coming back within 2 hours reopens the same page and scroll position; after that, the home screen. */
-const saveSpot = () => { const on = $('.view.on'); if (on && $('#app') && !$('#app').hidden) store.set('spot', { v: on.id, y: scrollY, at: Date.now() }); };
+/* If the phone closed the app in the background, come back to the same page (the browser keeps this session). If you closed the app yourself, the session is gone and it opens on the home screen. */
+const ss = { get: k => { try { return JSON.parse(sessionStorage.getItem(k)); } catch (_) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+const saveSpot = () => { const on = $('.view.on'); if (on && $('#app') && !$('#app').hidden) ss.set('spot', { v: on.id, y: scrollY, at: Date.now() }); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSpot(); });
 addEventListener('pagehide', saveSpot); setInterval(saveSpot, 15000);
-setTimeout(() => { if (/^#t-/.test(location.hash)) { navUI(); return; } const sp2 = store.get('spot', null);
+setTimeout(() => { if (/^#t-/.test(location.hash)) { navUI(); return; } const sp2 = ss.get('spot');
   if (sp2 && sp2.v && Date.now() - sp2.at < 2 * 3600e3 && document.getElementById(sp2.v)) { show(sp2.v); navUI(); [400, 1200, 2500].forEach(t => setTimeout(() => { if (Math.abs(scrollY - (sp2.y || 0)) > 40 && $('.view.on') && $('.view.on').id === sp2.v) scrollTo(0, sp2.y || 0); }, t)); }
   else { show('home'); navUI(); } }, 60);
 
