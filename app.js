@@ -270,6 +270,45 @@ $('#dlog').onclick = async () => { if (!DR.blob) return; const k = 'local:' + uu
   DR.blob = null; $('#dprev').innerHTML = ''; $('#dask').hidden = true; $('#dnote').value = ''; show('obs'); toast('Photo added. Pick the tree or row, then Save.'); };
 drawDoctor();
 
+
+/* ---------- bottom navigation (owners see everything; foremen see the day-to-day pages) ---------- */
+const isOwner = () => FARM.ok ? myRole(FARM.cur) === 'owner' : !!V.member;
+const NAVMAP = { map: 'map', doctor: 'doctor', cattle: 'doctor', feed: 'feed' };
+function navMark(v) { $$('#bnav [data-nav]').forEach(b => b.removeAttribute('aria-current')); const k = NAVMAP[v] || (v === 'obs' && FARM.cur !== 'draken' ? 'map' : 'more'); const b = $(`#bnav [data-nav="${k}"]`); if (b) b.setAttribute('aria-current', 'page');
+  $$('.dsw [data-v2]').forEach(x => x.setAttribute('aria-pressed', x.dataset.v2 === v)); }
+function navUI() { const first = $('#bnav [data-nav="map"]'); if (!first) return; const dk = FARM.cur === 'draken'; first.innerHTML = dk ? '<span class="ni">🗺️</span><span>Map</span>' : '<span class="ni">📝</span><span>Field log</span>'; first.dataset.go = dk ? 'map' : 'obs';
+  const h = $('header'); if (h) document.documentElement.style.setProperty('--hdr', h.offsetHeight + 'px'); }
+function sheet(title, items, list) { $('#bsh').textContent = title; const g = $('#bsg'); g.classList.toggle('list', !!list);
+  g.innerHTML = items.map((it, i) => `<button data-bi="${i}"><span class="ni">${it[0]}</span><span>${esc(it[1])}</span></button>`).join(''); g._items = items; $('#bsheet').hidden = false; }
+const sheetClose = () => { $('#bsheet').hidden = true; };
+$('#bsx').onclick = sheetClose; $('#bsheet').addEventListener('click', e => { if (e.target.id === 'bsheet') sheetClose(); const b = e.target.closest('[data-bi]'); if (b) { const it = $('#bsg')._items[+b.dataset.bi]; sheetClose(); it[2](); } });
+function moreItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = [];
+  L.push(['📝', 'Field log', () => show('obs')]);
+  if (dk) L.push(['🗺️', 'Map', () => show('map')]);
+  L.push(['🌳', 'Tree Doctor', () => show('doctor')], ['🐄', 'Cattle Doctor', () => show('cattle')], ['💧', 'Sprays & fert.', () => show('feed')], ['🌧️', 'Rainfall', () => show('rain')]);
+  if (dk) L.push(['📡', 'Probes', () => show('probes')], ['🚿', 'Irrigation', () => show('blocks')]);
+  if (dk && CK.can) L.push(['⏱️', 'Clock in', () => show('clock')]);
+  if (dk && own) L.push(['🍃', 'Leaf sap', () => show('leaf')], ['🟫', 'Soil', () => show('soil')]);
+  L.push(['📄', 'Documents', () => show('files')]);
+  if (dk && V.member) L.push(['💰', 'Wages', () => show('wages')], ['🔒', 'Private', () => show('vault')]);
+  L.push(['🏡', 'Farms & sharing', () => show('farms')], ['👤', 'Account / sign out', () => { $('#acct').hidden = false; scrollTo(0, 0); }]);
+  return L; }
+function addItems() { const dk = FARM.cur === 'draken', L = [];
+  L.push(['📷', 'Photo of a tree problem: diagnose it', () => { show('doctor'); setTimeout(() => $('#dcam').click(), 150); }]);
+  L.push(['📝', 'Log a tree problem', () => { show('obs'); setTimeout(() => $('#of').scrollIntoView({ behavior: 'smooth' }), 100); }]);
+  L.push(['🐄', 'Treat an animal', () => { show('cattle'); setTimeout(() => $('#ctf').scrollIntoView({ behavior: 'smooth' }), 150); }]);
+  L.push(['📸', 'Photo of a sick animal: diagnose it', () => { show('cattle'); setTimeout(() => $('#kcam').click(), 150); }]);
+  if (dk) L.push(['🚜', 'Spray tank done', () => { show('feed'); setTimeout(() => ($('#jobs') || $('#af')).scrollIntoView({ behavior: 'smooth' }), 150); }]);
+  L.push(['💧', 'Log a spray or fertiliser', () => { show('feed'); setTimeout(() => $('#af').scrollIntoView({ behavior: 'smooth' }), 150); }]);
+  L.push(['🌧️', 'Record rain', () => show('rain')]);
+  if (dk && CK.can) L.push(['⏱️', 'Clock workers in or out', () => show('clock')]);
+  return L; }
+$('#bnav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (!b) return; const n = b.dataset.nav;
+  if (n === 'more') sheet('Everything', moreItems()); else if (n === 'add') sheet('What do you want to add?', addItems(), true);
+  else if (n === 'map') show(b.dataset.go || 'map'); else if (n === 'doctor') show($('#cattle').classList.contains('on') ? 'cattle' : 'doctor'); else show(n); });
+document.addEventListener('click', e => { const b = e.target.closest('.dsw [data-v2]'); if (b) show(b.dataset.v2); });
+addEventListener('resize', navUI); setTimeout(() => { navUI(); navMark(($('.view.on') || {}).id || 'map'); }, 50);
+
 /* ---------- farms: one app, each farm private; owners share by invitation, only after the other person accepts ---------- */
 const farmName = id => (FARM.list.find(f => f.id === id) || {}).name || (id === 'draken' ? 'Draken Farming' : id);
 const myRole = id => (FARM.list.find(f => f.id === id) || {}).role;
@@ -277,7 +316,7 @@ function farmUI() { const sel = $('#farmsel'), nm = farmName(FARM.cur);
   $('#farmname').textContent = nm; document.title = nm + ' App';
   if (FARM.ok && FARM.list.length) { sel.innerHTML = FARM.list.map(f => `<option value="${esc(f.id)}" ${f.id === FARM.cur ? 'selected' : ''}>${esc(f.name)}${f.role === 'guest' ? ' (shared with you)' : ''}</option>`).join('') + '<option value="__farms">⚙ Farms &amp; sharing…</option>'; sel.hidden = false; $('#farmname').hidden = true; }
   else { sel.hidden = true; $('#farmname').hidden = false; }
-  document.body.classList.toggle('nodk', FARM.cur !== 'draken');
+  document.body.classList.toggle('nodk', FARM.cur !== 'draken'); try { navUI(); } catch (_) {}
   const on = $('.view.on'); if (FARM.cur !== 'draken' && on && DK_ONLY.includes(on.id)) show('obs'); }
 async function loadFarms() { if (!user || !navigator.onLine) { farmUI(); checkLock(); return; } const me = user.email.toLowerCase();
   const m = await sb.from('farm_members').select('farm_id,email,role');
@@ -385,7 +424,7 @@ $('#out').onclick = async () => { if ((outbox.length || CK.q.length || CS.q.leng
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; setTimeout(() => { try { navMark(v); } catch (_) {} }, 0); scrollTo(0, 0); if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */

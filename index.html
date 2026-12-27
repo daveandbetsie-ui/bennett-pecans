@@ -54,6 +54,7 @@
 
 <section class="view" id="farms"><div class="wrap" id="farmsp"></div></section>
 <section class="view" id="cattle"><div class="wrap">
+  <div class="dsw"><button data-v2="doctor" aria-pressed="false">🌳 Trees</button><button data-v2="cattle" aria-pressed="true">🐄 Cattle</button></div>
   <h2>🐄 Cattle Doctor</h2>
   <div class="panel" id="cdue" hidden></div>
   <div class="panel f"><h3 style="margin-top:0">Something wrong with an animal? Take a photo</h3>
@@ -99,6 +100,7 @@
   <form id="flockpw" class="f" style="margin-top:10px"><label>Or your account password<input type="password" name="pw" autocomplete="current-password"></label><button class="btn alt">Unlock</button></form>
   <p class="small" id="flockmsg" role="status"></p><button class="btn alt" id="flockback" style="margin-top:8px">Choose another farm</button></div></div>
 <section class="view" id="doctor"><div class="wrap">
+  <div class="dsw"><button data-v2="doctor" aria-pressed="true">🌳 Trees</button><button data-v2="cattle" aria-pressed="false">🐄 Cattle</button></div>
   <h2>🩺 Tree Doctor</h2>
   <div class="panel" id="dmonth"></div>
   <div class="panel f"><h3 style="margin-top:0">Something looks wrong? Take a photo</h3>
@@ -372,6 +374,15 @@
 </div></section>
 </div>
 
+
+<nav id="bnav" aria-label="Main">
+  <button data-nav="map"><span class="ni">🗺️</span><span>Map</span></button>
+  <button data-nav="doctor"><span class="ni">🩺</span><span>Doctor</span></button>
+  <button data-nav="add" class="addb"><span class="ni">＋</span><span>Add</span></button>
+  <button data-nav="feed"><span class="ni">💧</span><span>Sprays</span></button>
+  <button data-nav="more"><span class="ni">☰</span><span>More</span></button>
+</nav>
+<div id="bsheet" class="bsheet" hidden><div class="bsbox" role="dialog" aria-modal="true" aria-labelledby="bsh"><div class="bshd"><b id="bsh"></b><button class="x" id="bsx" aria-label="Close">✕</button></div><div id="bsg" class="bsg"></div></div></div>
 <script src="lib/leaflet.js"></script>
 <script src="lib/supabase.js"></script>
 <script src="data.js"></script>
