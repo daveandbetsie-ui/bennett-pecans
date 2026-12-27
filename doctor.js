@@ -55,3 +55,46 @@ window.DOCTOR = {
     { k: 'split', name: 'Water-stage nut split', part: ['nut'], look: 'Green nuts split open along the side during the water stage, often after heavy rain or irrigation after a dry spell.', why: 'Sudden water uptake bursts the soft nut.', fix: 'Keep watering steady (no long dry spells then a flood). Boron and nickel sprays have reduced it in trials.', q: 'pecan water stage fruit split' }
   ]
 };
+
+/* Cattle: conditions and the medicine kit. General guidance only: follow the product label and your vet. */
+window.CATTLE = {
+  owners: ['Draken Farming Cattle', 'Johan Du Toit Cattle'],
+  products: [
+    { k: 'maxla', name: 'Maxitet LA (oxytetracycline, long-acting)', mlPerKg: 0.1, route: 'Into the muscle', wd: 28, note: '1 ml per 10 kg. Split big doses over several spots (the label says how much per spot).' },
+    { k: 'max10', name: 'Maxitet 10% (oxytetracycline)', mlPerKg: 0.1, route: 'Under the skin or into the muscle', wd: 7, note: '1 ml per 10 kg, usually repeated daily. Vein injections only by a vet.' },
+    { k: 'rednil', name: 'Rednil (diminazene) – redwater', mlPerKg: 0.05, max: 57, route: 'Into the muscle', wd: null, note: '1 ml per 20 kg, never more than 57 ml. Split big doses. Check the label for the withdrawal period.' },
+    { k: 'duplo', name: 'Duplocillin (penicillin)', route: 'Into the muscle', wd: null, note: 'Follow the label dose. Don\'t give together with Maxitet unless the vet says so.' },
+    { k: 'eyeoint', name: 'Eye ointment, cloxacillin (no steroid)', route: 'Into the eye', wd: null, note: 'A quarter to a third of a tube under the lower eyelid, both eyes.' },
+    { k: 'eyepow', name: 'Tetracycline eye powder (no steroid)', route: 'Into the eye', wd: null, note: 'Puff into both eyes as the label says.' },
+    { k: 'nsaid', name: 'Anti-inflammatory for pain and fever (vet script)', route: 'As the label says', wd: null, note: 'e.g. Inflacam, Ketofen or Rimadyl, from your vet.' },
+    { k: 'vitb', name: 'Vitamin B-complex injection', route: 'Into the muscle', wd: null, note: 'Recovery support.' },
+    { k: 'pour', name: 'Tick pour-on or dip', route: 'On the skin', wd: null, note: 'e.g. Drastic Deadline, Triatix or Ektoban.' },
+    { k: 'worm', name: 'Dewormer (e.g. Ivomec Gold, Cydectin)', route: 'As the label says', wd: null, note: '' },
+    { k: 'spray', name: 'Wound spray with fly repellent', route: 'On the wound', wd: 0, note: '' },
+    { k: 'bloat', name: 'Bloat remedy', route: 'By mouth', wd: null, note: 'Emergency: call the vet as well.' },
+    { k: 'elec', name: 'Calf electrolytes', route: 'By mouth', wd: 0, note: 'Keep feeding milk as well.' },
+    { k: 'other', name: 'Other (type it in the note)', route: '', wd: null, note: '' }
+  ],
+  conditions: [
+    { k: 'eye', name: 'Eye problem (pinkeye)', signs: 'Watery, red or cloudy eye, squinting, white spot on the eye.', treat: 'Rinse with clean saline. Steroid-free eye ointment or powder in both eyes. Keep in shade, away from flies and the herd. Ask the vet about Maxitet LA. Vet today if there\'s a white spot, hole or bulge, or the eye is shut tight.', prod: ['eyeoint', 'eyepow', 'maxla'], fu: 2 },
+    { k: 'nose', name: 'Snotty nose / pneumonia', signs: 'Snot from the nose, coughing, fast or hard breathing, fever, off feed.', treat: 'Take the temperature (normal 38–39.3°C). Maxitet LA 1 ml per 10 kg into the muscle; anti-inflammatory from the vet. Keep apart, in shade, with water. Vet if no better in 48 hours.', prod: ['maxla', 'max10', 'nsaid'], fu: 2 },
+    { k: 'redwater', name: 'Redwater (rooiwater)', signs: 'High fever, red or dark urine, weakness, pale gums, off feed.', treat: 'Rednil 1 ml per 20 kg (max 57 ml), split over several spots. Blood smear to confirm if you can. Vitamin B-complex for recovery. Check tick control. Vet if down or very weak.', prod: ['rednil', 'vitb'], fu: 1 },
+    { k: 'gall', name: 'Gallsickness (galsiekte)', signs: 'Pale or yellow gums and eyes, constipation, fever, weight loss, aggression.', treat: 'Maxitet LA or 10% (not Rednil). Laxative and fluids as the vet advises. Vet early: easily confused with redwater.', prod: ['maxla', 'max10'], fu: 2 },
+    { k: 'heart', name: 'Heartwater', signs: 'High fever, high-stepping walk, circling, twitching, convulsions.', treat: 'Emergency: Maxitet 10% early, ideally given by the vet. Call the vet now.', prod: ['max10'], fu: 1 },
+    { k: 'foot', name: 'Foot rot', signs: 'Swollen foot between the claws, bad smell, cracked skin, lame.', treat: 'Clean the foot. Maxitet LA or Duplocillin (not both). Keep on dry ground. Check the mouth for blisters (foot-and-mouth).', prod: ['maxla', 'duplo'], fu: 3 },
+    { k: 'lame', name: 'Limp / lame (other)', signs: 'Limping on one leg, not putting weight on it.', treat: 'Lift and check the hoof for stones, thorns or a wound. If there are blisters on the feet or mouth, or drooling: don\'t move animals, call the state vet (foot-and-mouth).', prod: ['spray', 'maxla', 'nsaid'], fu: 3 },
+    { k: 'stiff', name: 'Three-day stiff sickness (driedaesiekte)', signs: 'Sudden stiffness or lameness, lying down, fever, drooling, shaking.', treat: 'Anti-inflammatory from the vet; shade, water and feed within reach. Don\'t give anything by mouth (they can choke). Most recover in about 3 days.', prod: ['nsaid'], fu: 1 },
+    { k: 'wound', name: 'Wound / abscess', signs: 'Open wound, swelling, pus.', treat: 'Clean the wound, wound spray with fly repellent. Duplocillin if deep or infected. Drain abscesses only if you know how.', prod: ['spray', 'duplo'], fu: 3 },
+    { k: 'bloat', name: 'Bloat', signs: 'Swollen left side, struggling to breathe, kicking at the belly.', treat: 'Emergency: bloat remedy and call the vet. Keep the animal standing and walking.', prod: ['bloat'], fu: 0 },
+    { k: 'scour', name: 'Calf diarrhoea (scours)', signs: 'Runny dung, dehydrated (sunken eyes, skin stays pinched), weak.', treat: 'Electrolytes between milk feeds; keep feeding milk. Vet if there\'s blood, the calf is down or not drinking.', prod: ['elec'], fu: 1 },
+    { k: 'ticks', name: 'Ticks / lice', signs: 'Ticks under the tail, ears or udder; rubbing, hair loss.', treat: 'Pour-on or dip as the label says. Rotate products if ticks survive.', prod: ['pour'], fu: 14 },
+    { k: 'lumpy', name: 'Lumpy skin', signs: 'Firm round lumps on the skin, fever, swollen glands.', treat: 'Call the vet. Vaccinate the rest of the herd. Fly control.', prod: ['maxla', 'nsaid'], fu: 3 },
+    { k: 'other', name: 'Other', signs: '', treat: '', prod: [], fu: 0 }
+  ],
+  watch: [
+    'Check at 16h30 when kraaled and again in the morning: anything standing apart, off its feed, ears down, not chewing cud or lagging behind.',
+    'Normal temperature 38–39.3°C. Above 39.5°C is suspicious (heat and walking also raise it).',
+    'Call the state vet and don\'t move animals for drooling, mouth blisters or sudden lameness (foot-and-mouth), or sudden death with blood from the nose (anthrax: don\'t open the carcass).',
+    'Record withdrawal dates: don\'t sell or slaughter an animal before its safe date.'
+  ]
+};

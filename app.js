@@ -24,9 +24,9 @@ const dist = (a, b, c, d) => Math.hypot((a - c) * 111320, (b - d) * 111320 * COS
 function parseId(q) { q = String(q || '').trim().toUpperCase().replace(/\s+/g, ''); const m = q.match(/^P?([12])\D*R?(\d+)\D+T?(\d+)/); return m ? `P${m[1]}-R${pad(+m[2])}-T${pad(+m[3])}` : q; }
 
 /* ---------- state ---------- */
-let user = null, rows = { obs: [], apps: [], rain: [], notes: [], docs: [], plans: [], plan_items: [] };
-const TABLES = { obs: 'created_at', apps: 'app_date', rain: 'rain_date', notes: 'created_at', docs: 'created_at', plans: 'created_at', plan_items: 'created_at' };
-const KEY = { obs: 'id', apps: 'id', rain: 'rain_date', notes: 'id', docs: 'id', plans: 'id', plan_items: 'id' };
+let user = null, rows = { obs: [], apps: [], rain: [], notes: [], docs: [], plans: [], plan_items: [], cattle_treat: [] };
+const TABLES = { obs: 'created_at', apps: 'app_date', rain: 'rain_date', notes: 'created_at', docs: 'created_at', plans: 'created_at', plan_items: 'created_at', cattle_treat: 'treat_date' };
+const KEY = { obs: 'id', apps: 'id', rain: 'rain_date', notes: 'id', docs: 'id', plans: 'id', plan_items: 'id', cattle_treat: 'id' };
 const FARM = { ok: store.get('farmsOk', false), cur: store.get('farm', 'draken'), list: store.get('farms', []), inv: [], out: [], mem: [], can: false, cre: [], unl: {} };
 const DK_ONLY = ['map', 'leaf', 'soil', 'probes', 'blocks', 'clock', 'wages', 'vault'];
 const ckey = t => (FARM.cur === 'draken' ? 'cache_' : 'cache_' + FARM.cur + '_') + t;
@@ -132,6 +132,77 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && us
 
 
 
+
+/* ---------- Cattle: treatments, follow-ups, withdrawals, trends ---------- */
+const CT = window.CATTLE, CF = $('#ctf'); let cPhotos = [];
+const cCond = k => CT.conditions.find(c => c.k === k) || CT.conditions[CT.conditions.length - 1];
+const cProd = k => CT.products.find(p => p.k === k) || CT.products[CT.products.length - 1];
+const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+function cDoseFor(p, kg) { if (!p.mlPerKg || !kg) return null; let ml = Math.round(kg * p.mlPerKg); if (p.max) ml = Math.min(ml, p.max); return ml; }
+function cProdOpts(sel, pick) { const c = cCond(CF.cond.value); const first = c.prod.map(cProd), rest = CT.products.filter(p => !c.prod.includes(p.k));
+  sel.innerHTML = (first.length ? `<optgroup label="Usual for ${esc(c.name)}">${first.map(p => `<option value="${p.k}">${esc(p.name)}</option>`).join('')}</optgroup>` : '') + `<optgroup label="Other">${rest.map(p => `<option value="${p.k}">${esc(p.name)}</option>`).join('')}</optgroup>`; if (pick) sel.value = pick; }
+function cFill() { const c = cCond(CF.cond.value); $('#cguide').innerHTML = c.signs ? `<div class="prob"><b>Signs:</b> ${esc(c.signs)}<br><b>What to do:</b> ${esc(c.treat)}</div>` : ''; cProdOpts(CF.prod, c.prod[0] || 'other'); cProdFill(); }
+function cProdFill() { const p = cProd(CF.prod.value), kg = +CF.weight.value, ml = cDoseFor(p, kg);
+  CF.route.value = p.route || ''; CF.wd.value = p.wd == null ? '' : p.wd; if (ml) CF.dose.value = ml + ' ml';
+  $('#cdose').innerHTML = `${esc(p.note || '')}${p.mlPerKg && !kg ? ' <b>Put in the weight to work out the dose.</b>' : ''}${ml && p.perSiteMax && ml > p.perSiteMax ? ` <b>Split ${ml} ml over ${Math.ceil(ml / p.perSiteMax)} spots.</b>` : ''}${p.wd == null && p.k !== 'other' ? ' Withdrawal: check the label.' : ''}`; }
+function cInit() { if (!CF || CF.dataset.ok) return; CF.dataset.ok = 1;
+  CF.owner.innerHTML = CT.owners.map(o => `<option>${esc(o)}</option>`).join('') + '<option value="__o">Other…</option>'; CF.owner.value = store.get('cowner', CT.owners[0]);
+  $('#cqo').innerHTML = '<option value="">All</option>' + CT.owners.map(o => `<option>${esc(o)}</option>`).join('');
+  CF.cond.innerHTML = CT.conditions.map(c => `<option value="${c.k}">${esc(c.name)}</option>`).join(''); CF.date.value = today(); CF.by.value = store.get('cby', '');
+  CF.cond.onchange = cFill; CF.prod.onchange = cProdFill; CF.weight.oninput = cProdFill; cFill();
+  CF.owner.onchange = () => { if (CF.owner.value === '__o') { const n = (prompt('Brand / owner name') || '').trim(); if (n) { const o = document.createElement('option'); o.textContent = n; CF.owner.insertBefore(o, CF.owner.lastChild); CF.owner.value = n; } else CF.owner.value = CT.owners[0]; } };
+  const addPh = async files => { for (const fl of files) { const b = await shrink(fl); const k = 'local:' + uuid(); await idb.put(k, b); urlCache.set('photos' + k, URL.createObjectURL(b)); cPhotos.push(k); } $('#cphprev').innerHTML = cPhotos.map(k => `<img src="${urlCache.get('photos' + k)}" alt="Photo">`).join(''); };
+  CF.ph.onchange = e => { addPh(e.target.files); e.target.value = ''; }; CF.phc.onchange = e => { addPh(e.target.files); e.target.value = ''; };
+  $('#cwatch').innerHTML = CT.watch.map(w => `<li>${esc(w)}</li>`).join('');
+  $('#cconds').innerHTML = CT.conditions.filter(c => c.signs).map(c => `<details class="prob"><summary><b>${esc(c.name)}</b></summary><div class="small"><b>Signs:</b> ${esc(c.signs)}</div><div class="small"><b>What to do:</b> ${esc(c.treat)}</div></details>`).join('');
+  $('#cq').oninput = drawCattle; $('#cqo').onchange = drawCattle; }
+CF.onsubmit = async e => { e.preventDefault(); const f = CF, c = cCond(f.cond.value), p = cProd(f.prod.value), wd = f.wd.value === '' ? null : +f.wd.value, plan = f.dataset.plan;
+  const rec = { id: plan || uuid(), treat_date: f.date.value, owner: f.owner.value, tag: f.tag.value.trim().toUpperCase(), condition: c.name, signs: f.signs.value.trim() || null, temp: f.temp.value ? +f.temp.value : null, weight: f.weight.value ? +f.weight.value : null,
+    product: p.k === 'other' ? (f.note.value.trim() || 'Other') : p.name, dose: f.dose.value.trim() || null, route: f.route.value.trim() || null, withdraw_days: wd, safe_date: wd != null ? addDays(f.date.value, wd) : null, note: f.note.value.trim() || null, by_name: f.by.value.trim() || null, photos: cPhotos.slice(), status: 'done' };
+  store.set('cowner', f.owner.value); store.set('cby', f.by.value.trim());
+  await queue('cattle_treat', plan ? 'update' : 'insert', rec, cPhotos.slice()); cPhotos = []; $('#cphprev').innerHTML = ''; delete f.dataset.plan;
+  $('#cmsg').textContent = `Saved: ${rec.tag}, ${c.name}${rec.safe_date ? '. Not for slaughter or sale before ' + rec.safe_date : ''}.`;
+  cAskFollow(rec, c); f.signs.value = ''; f.note.value = ''; f.temp.value = ''; f.tag.value = ''; f.weight.value = ''; f.date.value = today(); cProdFill(); };
+function cAskFollow(rec, c) { const box = $('#cfu'); box.hidden = false; const fu = c.fu || 2;
+  box.innerHTML = `<div class="prob" style="border-color:#1a73e8;background:#eef5ff"><b>Is a follow-up treatment needed for ${esc(rec.tag)}?</b>
+    <form class="f" id="cfuf"><div class="cols"><label>On<input type="date" name="d" value="${addDays(today(), fu)}"></label><label>Treatment<select name="p"></select></label></div>
+    <label>Dose<input name="dose" value="${esc(rec.dose || '')}"></label>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn">Yes, plan it</button><button class="btn alt" type="button" id="cfuno">No follow-up</button></div></form></div>`;
+  const sel = $('#cfuf').p; sel.innerHTML = CT.products.map(p => `<option value="${p.k}" ${p.name === rec.product ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  $('#cfuno').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+  $('#cfuf').onsubmit = e => { e.preventDefault(); const f = e.target, p = cProd(f.p.value);
+    queue('cattle_treat', 'insert', { id: uuid(), treat_date: f.d.value, owner: rec.owner, tag: rec.tag, condition: rec.condition, weight: rec.weight, product: p.name, dose: f.dose.value.trim() || null, route: p.route || null, withdraw_days: p.wd, safe_date: p.wd != null ? addDays(f.d.value, p.wd) : null, status: 'planned', parent: rec.id, photos: [] });
+    box.innerHTML = `<p class="small">Follow-up planned for ${esc(f.d.value)}. It will show under "Treatments due".</p>`; setTimeout(() => { box.hidden = true; }, 4000); }; }
+function cDoPlanned(r) { show('cattle'); const f = CF; f.dataset.plan = r.id; f.date.value = today(); f.owner.value = r.owner || CT.owners[0]; f.tag.value = r.tag || ''; f.weight.value = r.weight || '';
+  const c = CT.conditions.find(x => x.name === r.condition); f.cond.value = c ? c.k : 'other'; cFill(); const p = CT.products.find(x => x.name === r.product); if (p) { f.prod.value = p.k; cProdFill(); } if (r.dose) f.dose.value = r.dose;
+  f.scrollIntoView({ behavior: 'smooth' }); $('#cmsg').textContent = 'Follow-up for ' + r.tag + ': check the details and tap Save treatment.'; }
+function drawCattle() { if (!CF) return; cInit(); const L = rows.cattle_treat || [], td = today();
+  const due = L.filter(r => r.status === 'planned').sort((a, b) => String(a.treat_date).localeCompare(String(b.treat_date)));
+  $('#cdue').hidden = !due.length; $('#cdue').innerHTML = `<h3 style="margin-top:0">Treatments due (${due.length})</h3>` + due.map(r => `<div class="trow"><b>${esc(r.tag)}</b> · ${esc(r.owner || '')} · ${esc(r.condition || '')}<br><span class="${r.treat_date <= td ? '' : 'muted'}">${r.treat_date < td ? '⚠ overdue since ' : r.treat_date === td ? 'today: ' : ''}${esc(r.treat_date)}</span> · ${esc(r.product || '')} ${esc(r.dose || '')}<br><button class="btn sm" data-cdo="${r.id}">Do it now</button> <button class="btn alt sm" data-cskip="${r.id}">Cancel</button></div>`).join('');
+  const done = L.filter(r => r.status !== 'planned'), wd = done.filter(r => r.safe_date && r.safe_date > td).sort((a, b) => String(b.safe_date).localeCompare(String(a.safe_date)));
+  const wdA = new Map(); wd.forEach(r => { const k = (r.owner || '') + '|' + r.tag; if (!wdA.has(k) || wdA.get(k).safe_date < r.safe_date) wdA.set(k, r); });
+  $('#cwd').hidden = !wdA.size; $('#cwd').innerHTML = `<h3 style="margin-top:0">⛔ Not for slaughter or sale yet (${wdA.size})</h3>` + [...wdA.values()].map(r => `<div class="small">${esc(r.tag)} · ${esc(r.owner || '')}: safe from <b>${esc(r.safe_date)}</b> (${esc(r.product || '')})</div>`).join('');
+  const q = ($('#cq').value || '').trim().toUpperCase(), qo = $('#cqo').value;
+  const shown = done.filter(r => (!q || String(r.tag || '').includes(q)) && (!qo || r.owner === qo)).sort((a, b) => String(b.treat_date).localeCompare(String(a.treat_date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, q ? 200 : 40);
+  $('#clist').innerHTML = shown.length ? shown.map(r => `<div class="trow"><b>${esc(r.treat_date)}</b> · <a href="#" data-ctag="${esc(r.tag)}">${esc(r.tag)}</a> · ${esc(r.owner || '')} ${r._pending ? '<span class="pend">waiting to send</span>' : ''}<br>${esc(r.condition || '')}${r.temp ? ` · ${esc(r.temp)}°C` : ''}${r.signs ? ` · ${esc(r.signs)}` : ''}<br>${esc(r.product || '')} ${esc(r.dose || '')}${r.route ? ` (${esc(r.route)})` : ''}${r.safe_date ? ` · safe from ${esc(r.safe_date)}` : ''}${r.by_name ? `<br><span class="muted">By ${esc(r.by_name)}</span>` : ''}${r.note ? `<br>${esc(r.note)}` : ''}${(r.photos || []).length ? `<div class="phs" data-cph="${esc(r.id)}"></div>` : ''}</div>`).join('') : '<p class="small muted">No treatments recorded yet.</p>';
+  $$('#clist [data-cph]').forEach(async b => { const r = L.find(x => x.id === b.dataset.cph); if (!r) return; const u = await photoUrls(r.photos); b.innerHTML = u.filter(Boolean).map(x => `<a href="${esc(x)}" target="_blank" rel="noopener"><img src="${esc(x)}" alt="Treatment photo"></a>`).join(''); });
+  const yr = addDays(td, -365), Y = done.filter(r => r.treat_date >= yr);
+  const cnt = (arr, f) => { const m = new Map(); arr.forEach(r => { const k = f(r); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
+  const bars = (title, A) => { const mx = Math.max(1, ...A.map(x => x[1])); return A.length ? `<b class="small">${title}</b>` + A.slice(0, 10).map(([k, n]) => `<div class="bar"><span class="bl">${esc(k)}</span><span class="bb" style="width:${Math.round(n / mx * 45)}%"></span><span class="bn">${n}</span></div>`).join('') : ''; };
+  const rep = cnt(Y, r => r.tag ? r.tag + ' · ' + (r.owner || '') : null).filter(x => x[1] >= 3);
+  $('#ctrend').innerHTML = Y.length ? `<p class="small">${Y.length} treatments on ${new Set(Y.map(r => (r.owner || '') + r.tag)).size} animals in the last 12 months.</p>${bars('By problem', cnt(Y, r => r.condition))}${bars('By month', cnt(Y, r => String(r.treat_date).slice(0, 7)).sort((a, b) => a[0].localeCompare(b[0])))}${bars('By brand', cnt(Y, r => r.owner))}${bars('Medicines used', cnt(Y, r => r.product))}${rep.length ? bars('Animals treated 3 or more times', rep) : ''}` : '<p class="small muted">Trends show once treatments are recorded.</p>'; }
+$('#cattle').addEventListener('click', e => { const b = e.target.closest('[data-cdo],[data-cskip],[data-ctag]'); if (!b) return; e.preventDefault();
+  if (b.dataset.cdo) { const r = rows.cattle_treat.find(x => x.id === b.dataset.cdo); if (r) cDoPlanned(r); }
+  else if (b.dataset.cskip) { if (confirmOnce(b, 'Tap again to cancel it')) queue('cattle_treat', 'delete', { id: b.dataset.cskip }); }
+  else if (b.dataset.ctag) { $('#cq').value = b.dataset.ctag; drawCattle(); } });
+/* field log trends */
+function drawOTrend() { const el = $('#otrend'); if (!el) return; const L = rows.obs || []; if (!L.length) { el.innerHTML = '<p class="small muted">Trends show once problems are logged.</p>'; return; }
+  const cnt = (arr, f) => { const m = new Map(); arr.forEach(r => [].concat(f(r) || []).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return [...m].sort((a, b) => b[1] - a[1]); };
+  const bars = (title, A) => { const mx = Math.max(1, ...A.map(x => x[1])); return A.length ? `<b class="small">${title}</b>` + A.slice(0, 12).map(([k, n]) => `<div class="bar"><span class="bl">${esc(k)}</span><span class="bb" style="width:${Math.round(n / mx * 45)}%"></span><span class="bn">${n}</span></div>`).join('') : ''; };
+  const blk = o => { const t = o.tree ? byId.get(o.tree) : T.find(x => x.o + '-R' + pad(x.r) === o.row_id); return t ? `${t.o} block ${t.b}` : null; };
+  const open = L.filter(o => o.status !== 'done').length, rep = cnt(L.filter(o => o.tree), o => o.tree).filter(x => x[1] >= 2);
+  el.innerHTML = `<p class="small">${L.length} problems logged: ${open} open, ${L.length - open} resolved.</p>${bars('By type', cnt(L, o => (o.cats || []).length ? o.cats : ['Other']))}${FARM.cur === 'draken' ? bars('By block', cnt(L, blk)) : ''}${bars('By month', cnt(L, o => String(o.obs_date).slice(0, 7)).sort((a, b) => a[0].localeCompare(b[0])))}${rep.length ? bars('Trees with repeat problems', rep) : ''}`; }
+
 /* ---------- Tree Doctor: this month's jobs, photo diagnosis via Claude, common problems ---------- */
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DR = { m: new Date().getMonth() + 1, blob: null, key: null, part: 'all' };
@@ -146,7 +217,7 @@ const probCards = L => L.map(p => `<div class="prob"><h4>${esc(p.name)}</h4><div
 $('#doctor').addEventListener('click', e => { const b = e.target.closest('[data-dm],[data-dp],[data-dgo]'); if (!b) return; e.preventDefault();
   if (b.dataset.dm) { DR.m = ((DR.m - 1 + +b.dataset.dm + 12) % 12) + 1; drawDoctor(); }
   else if (b.dataset.dp) { DR.part = b.dataset.dp; drawDoctor(); } else show(b.dataset.dgo); });
-async function drPhoto(fl) { if (!fl) return; const b = await shrink(fl); DR.blob = b; DR.key = null; $('#dprev').innerHTML = `<img src="${URL.createObjectURL(b)}" alt="Photo to diagnose">`; $('#dask').hidden = false; $('#dmsg').textContent = ''; drMatch(); }
+async function drPhoto(fl) { if (!fl) return; const b = await shrink(fl); DR.blob = b; DR.key = null; DR.answer = null; $('#dans').innerHTML = ''; $('#dprev').innerHTML = `<img src="${URL.createObjectURL(b)}" alt="Photo to diagnose">`; $('#dask').hidden = false; $('#dmsg').textContent = ''; drMatch(); }
 $('#dcam').onchange = e => { drPhoto(e.target.files[0]); e.target.value = ''; };
 $('#dgal').onchange = e => { drPhoto(e.target.files[0]); e.target.value = ''; };
 function drMatch() { const part = $('#dpart').value, L = window.DOCTOR.problems.filter(p => p.part.includes(part === 'tree' ? 'leaf' : part));
@@ -154,12 +225,27 @@ function drMatch() { const part = $('#dpart').value, L = window.DOCTOR.problems.
 $('#dpart').onchange = drMatch;
 function drPrompt() { const m = window.DOCTOR.months[new Date().getMonth() + 1]; const part = $('#dpart').selectedOptions[0].textContent.toLowerCase(), note = $('#dnote').value.trim();
   return `Tree Doctor (Draken Farming pecan orchard, Oliviershoek near Bergville, KwaZulu-Natal, South Africa; summer rainfall, about 1,200 m altitude). It is ${MONTHS[new Date().getMonth()]}, ${m.stage.toLowerCase()}. The photo shows ${part} of a pecan tree.${note ? ' What I noticed: ' + note + '.' : ''} Please tell me whether anything is actually wrong. It may well be healthy or normal for this stage; if so, say so plainly and don't invent a problem. If something is wrong, say what it most likely is (pest, disease, nutrient problem or something else), how sure you are and what else it could be, how serious it is, and exactly what I should do about it. If a spray is needed, name products registered for pecans in South Africa and the rate, and say what to check with my agronomist.`; }
+
+const b64blob = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
+const mdLite = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#+\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[-*]\s+/gm, '• ').replace(/\n/g, '<br>');
+$('#dhere').onclick = async () => { if (!DR.blob) return; const box = $('#dans'), btn = $('#dhere');
+  if (!navigator.onLine) { box.innerHTML = '<p class="small">No signal. Log it in the field log now and diagnose it later, or try again when you have signal.</p>'; return; }
+  btn.disabled = true; box.innerHTML = '<p class="small">🩺 Looking at the photo… this takes about 10–30 seconds.</p>';
+  try { const img = await b64blob(DR.blob); const { data: id, error } = await sb.rpc('doctor_ask', { p_farm: FARM.cur, p_img: img, p_part: $('#dpart').value, p_prompt: drPrompt() });
+    if (error) throw new Error(/does not exist|schema cache|PGRST20/.test(error.message + (error.code || '')) ? 'The Tree Doctor isn\'t switched on yet: the database step (doctor.sql) still has to be run.' : error.message.replace(/^.*?:\s*/, ''));
+    const t0 = Date.now(); let r;
+    while (Date.now() - t0 < 150000) { await new Promise(z => setTimeout(z, 3000)); const q = await sb.rpc('doctor_result', { p_id: id }); r = q.data; if (r && r.status !== 'pending') break; }
+    if (!r || r.status === 'pending') throw new Error('No answer yet. Try again in a minute.');
+    if (r.status === 'error') throw new Error(r.answer || 'Something went wrong.');
+    DR.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Tree Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from the photo: check with Shortlands or your vet before spraying or treating.</div></div>`;
+  } catch (e) { box.innerHTML = `<p class="small" style="color:#b42318">${esc(e.message)}</p>`; }
+  btn.disabled = false; };
 $('#dclaude').onclick = async () => { if (!DR.blob) return; const text = drPrompt(), file = new File([DR.blob], 'tree-doctor.jpg', { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text, title: 'Tree Doctor' }); $('#dmsg').textContent = 'In the share list, pick the Claude app. The question goes with the photo. If it doesn\'t appear in the message box, paste it (it\'s also copied).'; try { await navigator.clipboard.writeText(text); } catch (_) {} return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text); } catch (_) {} const a = document.createElement('a'); a.href = URL.createObjectURL(DR.blob); a.download = 'tree-doctor.jpg'; a.click();
   $('#dmsg').innerHTML = 'The photo has been saved and the question copied. <a href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a>, add the photo, paste the question and send.'; };
 $('#dlog').onclick = async () => { if (!DR.blob) return; const k = 'local:' + uuid(); await idb.put(k, DR.blob); urlCache.set('photos' + k, URL.createObjectURL(DR.blob)); pendingPhotos.push(k); drawPrev();
-  const f = $('#of'); const part = $('#dpart').selectedOptions[0].textContent.toLowerCase(); f.note.value = `Tree Doctor: ${part}${$('#dnote').value.trim() ? ' – ' + $('#dnote').value.trim() : ''}`;
+  const f = $('#of'); const part = $('#dpart').selectedOptions[0].textContent.toLowerCase(); f.note.value = `Tree Doctor: ${part}${$('#dnote').value.trim() ? ' – ' + $('#dnote').value.trim() : ''}${DR.answer ? '\n\nDiagnosis: ' + DR.answer.slice(0, 1500) : ''}`; DR.answer = null; $('#dans').innerHTML = '';
   DR.blob = null; $('#dprev').innerHTML = ''; $('#dask').hidden = true; $('#dnote').value = ''; show('obs'); toast('Photo added. Pick the tree or row, then Save.'); };
 drawDoctor();
 
@@ -272,7 +358,7 @@ $('#out').onclick = async () => { if ((outbox.length || CK.q.length || CS.q.leng
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'cattle') setTimeout(() => drawIdeas($('#cidea'), 'cattle'), 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
@@ -1427,7 +1513,7 @@ $('#ckstf').onsubmit = async e => { e.preventDefault(); const f = e.target, em =
   $('#ckstm').textContent = !error ? `${em} can clock workers in. They must close and reopen the app.` : error.code === '23505' ? 'That person is already allowed.' : 'Not saved. Check your signal.'; if (!error) f.reset(); loadStaff(); };
 
 /* ---------- redraw ---------- */
-function redraw(t) { if (t === 'wage_workers' || t === 'wage_days') { drawWages(); return; } if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } if (t === 'apps') drawJobs(); }
+function redraw(t) { if (t === 'cattle_treat') { drawCattle(); return; } if (t === 'obs') drawOTrend(); if (t === 'wage_workers' || t === 'wage_days') { drawWages(); return; } if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } if (t === 'apps') drawJobs(); }
 function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); drawPlans(); fillPick(); drawJobs(); panel(); }
 drawFeed(); drawRain(); drawDocs();
 
