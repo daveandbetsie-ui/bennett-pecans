@@ -579,7 +579,7 @@ function phoneRows() {
   if (!V.member) return '';
   const L2 = [...PH.list].sort((a, b) => (b.on_farm - a.on_farm) || String(b.at).localeCompare(String(a.at)));
   return '<h3 style="margin-top:0">Phones on the farm</h3>' + (L2.map(p => { const bt = p.batt != null ? ` · battery ${Math.round(p.batt)}%` : '';
-    return `<button class="prow${isOld(p) || !p.on_farm ? ' old' : ''}" data-pp="${esc(p.email)}"${p.on_farm ? '' : ' disabled'}><b>${esc(p.name)}</b><span class="small">${p.on_farm ? `seen ${ago(p.at)}${bt}` : `not on the farm · ${ago(p.at)}`}</span></button>`; }).join('') || '<p class="small muted">Nobody is sharing yet. Each person opens the app on their own phone, taps 👥 and switches it on.</p>'); }
+    return `<button class="prow${isOld(p) || !p.on_farm ? ' old' : ''}" data-pp="${esc(p.email)}"${p.on_farm ? '' : ' disabled'}><b>${esc(p.name)}</b><span class="small">${p.on_farm ? `on the farm · seen ${ago(p.at)}${bt}` : `🚗 Off the farm (more than 5 km away) · ${ago(p.at)}`}</span></button>`; }).join('') || '<p class="small muted">Nobody is sharing yet. Each person opens the app on their own phone, taps 👥 and switches it on.</p>'); }
 const trackLink = tok => { const q = 'url=' + encodeURIComponent(`${SUPA_URL}/rest/v1/rpc/phone_ping?apikey=${SUPA_KEY}`) + `&id=${tok}&accuracy=high&interval=60&distance=25&heartbeat=600&buffer=true&stop_detection=true`;
   return /android/i.test(navigator.userAgent) ? `intent://config?${q}#Intent;scheme=org.traccar.client;package=org.traccar.client;end` : `org.traccar.client://config?${q}`; };
 function phonesPanel() {
