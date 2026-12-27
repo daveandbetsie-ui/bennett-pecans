@@ -38,7 +38,7 @@
 <header>
   <div class="hrow"><span class="logo"><img src="icons/mark.png" alt=""></span><h1 id="farmh"><span id="farmname">Draken Farming</span><select id="farmsel" aria-label="Choose farm" hidden></select></h1><span id="sync" class="st">…</span><button id="menu" class="hb" aria-label="Account">⋯</button></div>
   <nav id="tabs">
-    <button data-v="doctor" aria-selected="true">🩺 Tree Doctor</button><button data-v="map">Map</button>
+    <button data-v="map" aria-selected="true">Map</button><button data-v="doctor">🩺 Tree Doctor</button>
     <button data-v="obs">Field log</button>
     <button data-v="feed">Sprays &amp; fert.</button>
     
@@ -88,7 +88,7 @@
   <button class="btn" id="flockbio">Unlock with fingerprint / face</button>
   <form id="flockpw" class="f" style="margin-top:10px"><label>Or your account password<input type="password" name="pw" autocomplete="current-password"></label><button class="btn alt">Unlock</button></form>
   <p class="small" id="flockmsg" role="status"></p><button class="btn alt" id="flockback" style="margin-top:8px">Choose another farm</button></div></div>
-<section class="view on" id="doctor"><div class="wrap">
+<section class="view" id="doctor"><div class="wrap">
   <h2>🩺 Tree Doctor</h2>
   <div class="panel" id="dmonth"></div>
   <div class="panel f"><h3 style="margin-top:0">Something looks wrong? Take a photo</h3>
@@ -109,7 +109,7 @@
     <div class="chips" id="dparts"></div><div id="dlist"></div>
     <p class="small muted">General guide for pecans in KZN. Shortlands' leaf and soil results and the product label always come first. Check products against the SAPPA list before spraying.</p></div>
 </div></section>
-<section class="view" id="map">
+<section class="view on" id="map">
   <div id="lmap"></div>
   <div class="mctl">
     <button id="gps" aria-label="Show my position" title="My position">◎</button>
