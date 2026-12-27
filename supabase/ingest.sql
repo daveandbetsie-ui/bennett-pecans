@@ -3,8 +3,10 @@ create table if not exists public.irr_log (
   irr_date date, block int, amount numeric, unit text default 'L/tree', note text,
   created_at timestamptz default now(), primary key (irr_date, block));
 alter table public.irr_log enable row level security;
-drop policy if exists "signed in" on public.irr_log;
-create policy "signed in" on public.irr_log for all to authenticated using (true) with check (true);
+do $$ begin if to_regprocedure('public.my_farms()') is null then
+  drop policy if exists "signed in" on public.irr_log;
+  create policy "signed in" on public.irr_log for all to authenticated using (true) with check (true);
+end if; end $$;
 grant select, insert, update, delete on public.irr_log to authenticated;
 revoke all on public.irr_log from anon;
 

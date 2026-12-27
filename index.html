@@ -24,12 +24,19 @@
       <button class="btn">Sign in</button>
       <p class="small" id="lmsg" role="status"></p>
     </form>
+    <details class="small" style="margin-top:10px"><summary>First time here? Create your account</summary>
+      <form id="sf" class="f" style="margin-top:6px">
+        <label>Email<input type="email" name="email" autocomplete="username" required></label>
+        <label>Choose a password (at least 8 characters)<input type="password" name="pw" minlength="8" autocomplete="new-password" required></label>
+        <button class="btn alt">Create account</button>
+        <p class="small" id="smsg" role="status"></p>
+      </form></details>
   </div>
 </div>
 
 <div id="app" hidden>
 <header>
-  <div class="hrow"><span class="logo"><img src="icons/mark.png" alt=""></span><h1>Draken Farming</h1><span id="sync" class="st">…</span><button id="menu" class="hb" aria-label="Account">⋯</button></div>
+  <div class="hrow"><span class="logo"><img src="icons/mark.png" alt=""></span><h1 id="farmh"><span id="farmname">Draken Farming</span><select id="farmsel" aria-label="Choose farm" hidden></select></h1><span id="sync" class="st">…</span><button id="menu" class="hb" aria-label="Account">⋯</button></div>
   <nav id="tabs">
     <button data-v="map" aria-selected="true">Map</button>
     <button data-v="obs">Field log</button>
@@ -40,11 +47,20 @@
     <button data-v="rain">Rainfall</button>
     <button data-v="probes">Probes</button>
     <button data-v="blocks">Irrigation</button>
-    <button data-v="files">Documents</button><button data-v="clock" id="ctab" hidden>Clock in</button><button data-v="wages" id="wtab" hidden>Wages</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
+    <button data-v="cattle">Cattle 🚧</button><button data-v="files">Documents</button><button data-v="clock" id="ctab" hidden>Clock in</button><button data-v="wages" id="wtab" hidden>Wages</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
   </nav>
 </header>
-<div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="out">Sign out</button></div>
+<div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="farmsbtn">Farms &amp; sharing</button><button class="btn alt" id="out">Sign out</button></div>
 
+<section class="view" id="farms"><div class="wrap" id="farmsp"></div></section>
+<section class="view" id="cattle"><div class="wrap">
+  <h2>Cattle <span class="pend">in development</span></h2>
+  <p class="small">The cattle page is still being built. Ideas posted here are shared by every farm in the app (Draken, Kotie's and Elsa's) so we can design it together. No farm's own records are shared, only the ideas.</p>
+  <div id="cidea"></div></div></section>
+<div id="flock" class="login" hidden><div class="lbox"><h1 id="flockh">Farm locked</h1><p class="muted">This farm is locked on this phone.</p>
+  <button class="btn" id="flockbio">Unlock with fingerprint / face</button>
+  <form id="flockpw" class="f" style="margin-top:10px"><label>Or your account password<input type="password" name="pw" autocomplete="current-password"></label><button class="btn alt">Unlock</button></form>
+  <p class="small" id="flockmsg" role="status"></p><button class="btn alt" id="flockback" style="margin-top:8px">Choose another farm</button></div></div>
 <section class="view on" id="map">
   <div id="lmap"></div>
   <div class="mctl">

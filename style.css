@@ -190,3 +190,12 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .pre{white-space:pre-line}
 #csf fieldset{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:8px 12px}#csf legend{font-weight:700;padding:0 4px}#csf fieldset label{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-right:24px;font-size:17px}#csf input[type=radio]{width:22px;height:22px}
 #cspad{width:100%;height:170px;border:2px solid var(--teal);border-radius:10px;background:#fff;touch-action:none;display:block}#cslang{margin:10px 0}
+
+#farmh{display:flex;align-items:center;gap:6px;min-width:0}
+#farmsel{font:inherit;font-weight:700;border:0;background:transparent;color:inherit;max-width:60vw;padding:0 2px}
+#farmsel option{color:#000}
+.fcard{border:1px solid #d5dde0;border-radius:10px;padding:10px;margin:10px 0;background:#fff}
+.fcard h3{margin:0 0 6px}
+.idea{border-left:4px solid #00727a;padding:4px 8px;margin:6px 0;background:#f4fafa}
+
+body.nodk #tabs [data-v=map],body.nodk #tabs [data-v=leaf],body.nodk #tabs [data-v=soil],body.nodk #tabs [data-v=probes],body.nodk #tabs [data-v=blocks],body.nodk #tabs [data-v=clock],body.nodk #tabs [data-v=wages],body.nodk #tabs [data-v=vault]{display:none!important}

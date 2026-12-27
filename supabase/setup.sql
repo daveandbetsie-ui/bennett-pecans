@@ -25,8 +25,10 @@ create table if not exists public.docs (
 do $$ declare t text; begin
   foreach t in array array['obs','apps','rain','notes','docs'] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists "signed in" on public.%I', t);
-    execute format('create policy "signed in" on public.%I for all to authenticated using (true) with check (true)', t);
+    if to_regprocedure('public.my_farms()') is null then -- before farms.sql: anyone signed in; after it, farms.sql keeps each farm private
+      execute format('drop policy if exists "signed in" on public.%I', t);
+      execute format('create policy "signed in" on public.%I for all to authenticated using (true) with check (true)', t);
+    end if;
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
     execute format('revoke all on public.%I from anon', t);
     begin execute format('alter publication supabase_realtime add table public.%I', t);
@@ -36,7 +38,9 @@ do $$ declare t text; begin
 do $$ begin
   insert into storage.buckets (id, name, public) values ('photos','photos',false), ('docs','docs',false)
     on conflict (id) do nothing;
+  if to_regprocedure('public.my_farms()') is null then
   drop policy if exists "signed in files" on storage.objects;
   create policy "signed in files" on storage.objects for all to authenticated
     using (bucket_id in ('photos','docs')) with check (bucket_id in ('photos','docs'));
+  end if;
 exception when others then raise notice 'storage step skipped: %', sqlerrm; end $$;
