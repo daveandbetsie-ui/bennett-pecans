@@ -208,6 +208,7 @@
   <h2>Clock in</h2><p class="small muted" id="ckday"></p>
   <p class="small">Tap the button next to the worker's name, then take a photo of them. The time and place are saved with it.</p>
   <p id="ckm" role="status"></p>
+  <input id="ckfind" class="nfind" type="search" placeholder="Find a name" aria-label="Find a name">
   <div id="cklist"></div>
   <input type="file" id="ckcam" accept="image/*" capture="environment" hidden>
 </div></section>
@@ -218,6 +219,7 @@
     <div class="wnav"><button class="btn alt" id="wprev" aria-label="Week before">‹</button><b id="wwk"></b><button class="btn alt" id="wnext" aria-label="Week after">›</button></div>
     <div class="panel"><span class="small muted" id="wpay"></span><div class="big" id="wtot">R 0</div><div class="small" id="wsplit"></div></div>
     <p class="small muted">Tap a day to change it: <span class="wk cattle">C</span> cattle, <span class="wk pecan">P</span> pecans, blank for not working.</p>
+    <input id="wfind" class="nfind" type="search" placeholder="Find a name" aria-label="Find a name">
     <div id="wlist"></div>
     <div class="links"><button class="btn alt" id="wcopy">Copy last week's days</button><button class="btn alt" id="wshare">Send pay list</button></div>
     <p class="small" id="wmsg" role="status"></p>
@@ -228,7 +230,8 @@
     <h3>Workers</h3>
     <div class="panel"><button class="btn" id="wpick">Add from my phone contacts</button>
       <p class="small muted" id="wpickn">Your contact list opens. Search for "farm", tick the workers, then tap Done.</p>
-      <form class="f" id="wadd"><div class="cols"><label>Name<input name="name" required></label><label>Phone<input name="phone" type="tel"></label></div><button class="btn alt">Add worker</button></form></div>
+      <form class="f" id="wadd"><div class="cols"><label>Name<input name="name" required></label><label>Phone<input name="phone" type="tel"></label></div><button class="btn alt">Add worker</button></form>
+      <details><summary>Paste a list of names</summary><form class="f" id="wbulk"><label>One worker on each line. A phone number can follow the name after a comma.<textarea name="list" rows="6" required></textarea></label><button class="btn alt">Add everyone on the list</button></form></details></div>
     <div class="panel"><form class="f" id="wrate"><label>Pay per day for everyone (R)<input name="rate" inputmode="decimal" required></label><button class="btn alt">Save pay per day</button></form>
       <p class="small muted">Applies to the week shown and later weeks. Earlier weeks keep the rate they were paid at.</p></div>
     <p class="small" id="wphm" role="status"></p>
@@ -236,6 +239,16 @@
     <input type="file" id="wcam" accept="image/*" capture="environment" hidden><input type="file" id="wgal" accept="image/*" hidden>
   </div>
 </div></section>
+<div id="csv" class="wview" hidden role="dialog" aria-modal="true" aria-labelledby="cst"><div class="wvbox">
+  <div class="hrow" style="padding:0"><h3 id="cst" style="margin:0;flex:1"></h3><button class="x" id="csx" type="button" aria-label="Close">×</button></div>
+  <div class="seg" id="cslang" role="group" aria-label="Language"><button type="button" data-l="en">English</button><button type="button" data-l="zu">isiZulu</button></div>
+  <div id="cstext"></div>
+  <form id="csf"><fieldset><legend id="csq1"></legend><label><input type="radio" name="photo" value="1" required> <span class="csy"></span></label><label><input type="radio" name="photo" value="0"> <span class="csn"></span></label></fieldset>
+  <fieldset><legend id="csq2"></legend><label><input type="radio" name="card" value="1" required> <span class="csy"></span></label><label><input type="radio" name="card" value="0"> <span class="csn"></span></label></fieldset>
+  <p id="csstm"></p><canvas id="cspad" aria-label="Signature"></canvas>
+  <div class="links"><button class="btn alt sm" type="button" id="csclear"></button></div>
+  <p class="warn small" id="csm" role="status"></p><button class="btn" id="cssave"></button></form>
+  <button class="btn alt" type="button" id="csskip" style="margin-top:10px" hidden></button></div></div>
 <div id="wview" class="wview" hidden role="dialog" aria-modal="true" aria-labelledby="wvt"><div class="wvbox">
   <h3 id="wvt" style="margin-top:0"></h3>
   <form class="f" id="wvpin" hidden><label>Your Private PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label><button class="btn">Unlock</button></form>

@@ -141,7 +141,7 @@ $('#lf').onsubmit = async e => { e.preventDefault(); const f = e.target; $('#lms
   const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.pw.value });
   $('#lmsg').textContent = error ? (error.message.includes('Invalid') ? 'Email or password not recognised.' : error.message) : ''; };
 $('#menu').onclick = () => $('#acct').hidden = !$('#acct').hidden;
-$('#out').onclick = async () => { if ((outbox.length || CK.q.length) && !confirmOnce($('#out'), 'Unsent entries will be lost. Tap again')) return; await sb.auth.signOut(); store.set('wasIn', false); location.reload(); };
+$('#out').onclick = async () => { if ((outbox.length || CK.q.length || CS.q.length) && !confirmOnce($('#out'), 'Unsent entries will be lost. Tap again')) return; await sb.auth.signOut(); store.set('wasIn', false); location.reload(); };
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
@@ -1064,7 +1064,7 @@ const wPeople = s => { const has = new Set(wDays(s).map(d => d.worker)); return 
 const wRate = () => { const w = rows.wage_workers.find(x => x.active !== false); return w ? +w.rate : 220; };
 const wTel = p => String(p || '').replace(/\D/g, '').replace(/^0027/, '27').replace(/^0/, '27');
 const wQueue = (t, op, row) => { WG.ver++; return queue(t, op, row); };
-function wagesShow() { if (!WG.start) WG.start = wSat(today()); drawWages(); loadWages(); loadWPhotos(); loadClockWeek(); loadStaff(); }
+function wagesShow() { if (!WG.start) WG.start = wSat(today()); drawWages(); loadWages(); loadWPhotos(); loadClockWeek(); loadStaff(); loadConsents(); }
 /* Photos live in the private storage bucket (Dave and Betsie only): wages-face/<worker>.jpg and wages-card/<worker>.jpg */
 const WP = { face: new Map(), card: new Set(), open: null, pick: null, unl: 0, view: null };
 const wPath = (k, id) => `wages-${k}/${id}.jpg`;
@@ -1088,12 +1088,12 @@ function drawWages() { if (!WG.start) return; const s = WG.start, fri = wAdd(s, 
   const S = wSums(); $('#wtot').textContent = wR(S.all); $('#wsplit').textContent = `Cattle ${wR(S.c)} (${S.nc} day${S.nc === 1 ? '' : 's'}) · Pecans ${wR(S.p)} (${S.np} day${S.np === 1 ? '' : 's'})`;
   const un = wPeople(s).reduce((a, w) => a + [0, 1, 2, 3, 4, 5, 6].filter(i => { const d = wAdd(s, i); return WCK.on.has(w.id + d) && !rows.wage_days.some(x => x.id === `${w.id}_${d}`); }).length, 0);
   if (un) $('#wsplit').innerHTML += `<p class="warn">${un} clocked-in day${un === 1 ? '' : 's'} marked "?" not counted yet. Tap to choose cattle or pecans.</p>`;
-  const by = new Map(wDays(s).map(d => [d.worker + d.day, d])), P = wPeople(s), dd = [0, 1, 2, 3, 4, 5, 6].map(i => wAdd(s, i));
+  const by = new Map(wDays(s).map(d => [d.worker + d.day, d])), act = new Set([...wDays(s).map(d => d.worker), ...WCK.ev.map(e => e.worker)]), P = wPeople(s).filter(w => nHit($('#wfind').value, w.name)).sort((a, b) => act.has(b.id) - act.has(a.id)), dd = [0, 1, 2, 3, 4, 5, 6].map(i => wAdd(s, i));
   $('#wlist').innerHTML = P.length ? P.map(w => { const mine = dd.map(d => by.get(w.id + d)).filter(Boolean);
-    return `<div class="wcard"><div class="wtop"><b>${esc(w.name)}</b><span>${mine.length} day${mine.length === 1 ? '' : 's'} · <b>${wR(mine.reduce((a, d) => a + +d.rate, 0))}</b></span></div><div class="wdays">${dd.map(d => { const r = by.get(w.id + d), k = r ? r.work : '', ck = !k && WCK.on.has(w.id + d); return `<button class="${k || (ck ? 'seen' : '')}" data-ww="${esc(w.id)}" data-wd="${d}" aria-label="${esc(w.name)}, ${wFmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${k || (ck ? 'clocked in, not marked yet' : 'not working')}"><small>${wFmt(d, { weekday: 'short' }).slice(0, 3)}</small>${k ? k[0].toUpperCase() : ck ? '?' : '–'}</button>`; }).join('')}</div></div>`; }).join('') : '<p class="muted">No workers yet. Add them below.</p>';
+    return `<div class="wcard"><div class="wtop"><b>${esc(w.name)}</b><span>${mine.length} day${mine.length === 1 ? '' : 's'} · <b>${wR(mine.reduce((a, d) => a + +d.rate, 0))}</b></span></div><div class="wdays">${dd.map(d => { const r = by.get(w.id + d), k = r ? r.work : '', ck = !k && WCK.on.has(w.id + d); return `<button class="${k || (ck ? 'seen' : '')}" data-ww="${esc(w.id)}" data-wd="${d}" aria-label="${esc(w.name)}, ${wFmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${k || (ck ? 'clocked in, not marked yet' : 'not working')}"><small>${wFmt(d, { weekday: 'short' }).slice(0, 3)}</small>${k ? k[0].toUpperCase() : ck ? '?' : '–'}</button>`; }).join('')}</div></div>`; }).join('') : `<p class="muted">${$('#wfind').value ? 'No name like that.' : 'No workers yet. Add them below.'}</p>`;
   const A = rows.wage_workers.filter(w => w.active !== false).sort((a, b) => a.name.localeCompare(b.name));
   $('#wwork').innerHTML = A.map(w => { const f = WP.face.get(w.id), has = WP.card.has(w.id), row = (k, t) => `<div class="wph"><b>${t}</b><div class="links"><button class="btn alt sm" data-wp="cam" data-k="${k}">Take photo</button><button class="btn alt sm" data-wp="gal" data-k="${k}">From gallery</button>${(k === 'face' ? f : has) ? `${k === 'card' ? '<button class="btn sm" data-wp="see" data-k="card">🔒 View</button>' : ''}<button class="btn alt sm" data-wp="del" data-k="${k}">Delete</button>` : ''}</div></div>`;
-    return `<div class="wrk" data-wid="${esc(w.id)}"><div class="doc">${f ? `<img class="wface" src="${esc(f)}" alt="Photo of ${esc(w.name)}">` : `<span class="wface">${esc(w.name.slice(0, 1).toUpperCase())}</span>`}<div style="flex:1"><b>${esc(w.name)}</b><div class="small">${w.phone ? `<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a>` : '<span class="muted">No number</span>'}${has ? ' · bank card saved' : ''}</div></div><button class="btn alt sm" data-wp="open" aria-expanded="${WP.open === w.id}">Photos</button></div>${WP.open === w.id ? `<div class="panel">${row('face', 'Photo of the person')}${row('card', 'Bank card')}<p class="small muted">Front of the card only. Never photograph the back, because of the 3-digit code.</p><button class="btn alt sm" data-wx="${esc(w.id)}">Remove worker</button></div>` : ''}</div>`; }).join('');
+    return `<div class="wrk" data-wid="${esc(w.id)}"><div class="doc">${f ? `<img class="wface" src="${esc(f)}" alt="Photo of ${esc(w.name)}">` : `<span class="wface">${esc(w.name.slice(0, 1).toUpperCase())}</span>`}<div style="flex:1"><b>${esc(w.name)}</b><div class="small">${w.phone ? `<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a>` : '<span class="muted">No number</span>'}${has ? ' · bank card saved' : ''}${CS.ok ? (csOf(w.id) ? ' · signed' : ' · <b>not signed</b>') : ''}</div></div><button class="btn alt sm" data-wp="open" aria-expanded="${WP.open === w.id}">Details</button></div>${WP.open === w.id ? `<div class="panel">${CS.ok ? (c => `<div class="wph"><b>POPIA sign-off</b><div class="small">${c ? `Signed ${wFmt(ckDay(c.at), { day: 'numeric', month: 'short', year: 'numeric' })}. Photos: ${c.photo ? 'yes' : 'no'}. Bank card photo: ${c.card ? 'yes' : 'no'}.` : 'Not signed yet.'}</div><div class="links"><button class="btn ${c ? 'alt ' : ''}sm" data-wp="sign">${c ? 'Sign again / change' : 'Sign now'}</button>${c && !c.wait ? '<button class="btn alt sm" data-wp="cs">View</button>' : ''}</div></div>`)(csOf(w.id)) : ''}${row('face', 'Photo of the person')}${row('card', 'Bank card')}<p class="small muted">Front of the card only. Never photograph the back, because of the 3-digit code.</p><button class="btn alt sm" data-wx="${esc(w.id)}">Remove worker</button></div>` : ''}</div>`; }).join('');
   if (document.activeElement !== $('#wrate').rate) $('#wrate').rate.value = wRate();
   const can = 'contacts' in navigator && 'ContactsManager' in window; $('#wpick').hidden = !can; if (!can) $('#wpickn').textContent = 'To pick straight from your contacts, open this app on your Android phone. On this device, type them in here.'; }
 function wSet(worker, day, work) { const id = `${worker}_${day}`, w = rows.wage_workers.find(x => x.id === worker), old = rows.wage_days.find(d => d.id === id);
@@ -1110,23 +1110,34 @@ $('#wshare').onclick = async () => { const s = WG.start, S = wSums(), L = wPeopl
   const text = [`Wages: Sat ${wFmt(s)} to Fri ${wFmt(wAdd(s, 6))}`, ...L.map(([w, d]) => `${w.name}: ${d.length} day${d.length === 1 ? '' : 's'} = ${wR(d.reduce((a, x) => a + +x.rate, 0))}`), `Total: ${wR(S.all)}`].join('\n');
   try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('#wmsg').textContent = 'Pay list copied. Paste it where you need it.'; } } catch (e) { if (e.name !== 'AbortError') $('#wmsg').textContent = 'Could not send the pay list.'; } };
 function wAddWorker(name, phone) { name = String(name || '').trim(); phone = String(phone || '').trim(); if (!name) name = phone; if (!name) return false;
-  const t = wTel(phone), dup = rows.wage_workers.find(w => t ? wTel(w.phone) === t : w.name.toLowerCase() === name.toLowerCase());
-  if (dup) { if (dup.active !== false) return false; wQueue('wage_workers', 'update', { id: dup.id, active: true, name, rate: wRate() }); return true; }
+  const t = wTel(phone), dup = rows.wage_workers.find(w => (t && wTel(w.phone) === t) || w.name.toLowerCase() === name.toLowerCase());
+  if (dup) { const fill = phone && !dup.phone; if (dup.active !== false && !fill) return false; wQueue('wage_workers', 'update', { id: dup.id, active: true, ...(fill ? { phone } : {}), ...(dup.active === false ? { rate: wRate() } : {}) }); return dup.active === false; }
   wQueue('wage_workers', 'insert', { id: uuid(), name, phone: phone || null, rate: wRate(), active: true }); return true; }
 $('#wpick').onclick = async () => { let c; try { c = await navigator.contacts.select(['name', 'tel'], { multiple: true }); } catch (e) { $('#wmsg').textContent = ''; $('#wpickn').textContent = 'The contact list did not open. Type the worker in below instead.'; return; }
   const n = c.filter(x => wAddWorker((x.name || [])[0], (x.tel || [])[0])).length; if (c.length) $('#wpickn').textContent = `Added ${n} worker${n === 1 ? '' : 's'}${c.length > n ? `; ${c.length - n} already on the list` : ''}.`; };
 $('#wadd').onsubmit = e => { e.preventDefault(); const f = e.target; const ok = wAddWorker(f.elements.name.value, f.phone.value); $('#wpickn').textContent = ok ? 'Worker added.' : 'That worker is already on the list.'; if (ok) f.reset(); };
+$('#wbulk').onsubmit = e => { e.preventDefault(); const f = e.target, L = f.list.value.split('\n').map(x => x.trim()).filter(Boolean); let n = 0;
+  L.forEach(x => { const i = x.search(/[,;\t]/); if (wAddWorker(i < 0 ? x : x.slice(0, i), i < 0 ? '' : x.slice(i + 1))) n++; });
+  $('#wpickn').textContent = `Added ${n} worker${n === 1 ? '' : 's'}${L.length > n ? `; ${L.length - n} already on the list` : ''}.`; f.reset(); toast(`${n} workers added`); };
+const nHit = (q, n) => !q || n.toLowerCase().includes(q.trim().toLowerCase());
+$('#wfind').oninput = () => drawWages(); $('#ckfind').oninput = () => drawClock();
 $('#wrate').onsubmit = e => { e.preventDefault(); const r = +String(e.target.rate.value).replace(',', '.'); if (!(r > 0)) return; e.target.rate.blur();
   rows.wage_workers.filter(w => w.active !== false && +w.rate !== r).map(w => w.id).forEach(id => wQueue('wage_workers', 'update', { id, rate: r }));
   rows.wage_days.filter(d => d.day >= WG.start && +d.rate !== r).map(d => d.id).forEach(id => wQueue('wage_days', 'update', { id, rate: r })); toast(`Pay per day is now ${wR(r)}`); };
+async function wPurgeClock(id) { if (WCK.setup) return true; try { const { data, error } = await sb.from('clock_events').select('id,path').eq('worker', id).not('path', 'is', null); if (error) return /PGRST205|42P01/.test(error.code || ''); if (!data.length) return true;
+  const r = await sb.storage.from('clock').remove(data.map(x => x.path)); if (r.error) return false; const u = await sb.from('clock_events').update({ path: null }).eq('worker', id); return !u.error; } catch (e) { return false; } }
 async function wDelPhoto(k, id) { const { error } = await sb.storage.from('private').remove([wPath(k, id)]).then(r => r, e => ({ error: e })); if (error) return false; WP[k].delete(id); return true; }
 $('#wwork').addEventListener('click', async e => { const m = $('#wphm'), box = e.target.closest('[data-wid]'); if (!box) return; const id = box.dataset.wid;
   const x = e.target.closest('[data-wx]'); if (x) { if (!confirmOnce(x, 'Tap again: also deletes the photos')) return;
     if (!navigator.onLine) { m.textContent = 'Removing a worker needs signal, so the photos can be deleted too.'; return; }
+    if (!await wPurgeClock(id)) { m.textContent = 'The clock-in photos could not be deleted, so the worker was not removed. Try again.'; return; }
     for (const k of ['face', 'card']) if (!await wDelPhoto(k, id)) { m.textContent = 'The photos could not be deleted, so the worker was not removed. Try again.'; return; }
     WP.open = null; wQueue('wage_workers', 'update', { id, active: false }); m.textContent = 'Worker removed and photos deleted. Days already worked are kept.'; return; }
   const b = e.target.closest('[data-wp]'); if (!b) return; const { wp, k } = b.dataset;
   if (wp === 'open') { WP.open = WP.open === id ? null : id; drawWages(); return; }
+  if (wp === 'sign') { csOpen(id, (rows.wage_workers.find(w => w.id === id) || {}).name); return; }
+  if (wp === 'cs') { csView(id); return; }
+  if ((wp === 'cam' || wp === 'gal') && CS.ok && !(csOf(id) || {})[k === 'face' ? 'photo' : 'card']) { m.textContent = csOf(id) ? 'This worker said no to that photo.' : 'Let the worker sign the POPIA form first.'; return; }
   if (wp === 'cam' || wp === 'gal') { if (!navigator.onLine) { m.textContent = 'Saving photos needs signal.'; return; } WP.pick = { id, k }; const i = $(wp === 'cam' ? '#wcam' : '#wgal'); i.value = ''; i.click(); return; }
   if (wp === 'del') { if (!confirmOnce(b, 'Tap again to delete')) return; m.textContent = await wDelPhoto(k, id) ? 'Photo deleted.' : 'Not deleted. Check your signal and try again.'; drawWages(); return; }
   if (wp === 'see') wSee(id); });
@@ -1135,7 +1146,7 @@ for (const s of ['#wcam', '#wgal']) $(s).onchange = async e => { const file = e.
   const { error } = await sb.storage.from('private').upload(wPath(p.k, p.id), blob, { contentType: 'image/jpeg', upsert: true, cacheControl: '0' }).then(r => r, x => ({ error: x }));
   if (error) { m.textContent = 'Photo not saved: ' + error.message; return; } m.textContent = 'Photo saved.'; if (p.k === 'card') WP.card.add(p.id); else WP.face.set(p.id, URL.createObjectURL(blob)); drawWages(); };
 /* Viewing a bank card uses the same PIN / fingerprint as the Private tab */
-function wClose() { WP.view = null; $('#wview').hidden = true; $('#wvimg').hidden = true; $('#wvimg').removeAttribute('src'); $('#wvpin').reset(); }
+function wClose() { WP.view = null; $('#wvm').classList.remove('pre'); $('#wview').hidden = true; $('#wvimg').hidden = true; $('#wvimg').removeAttribute('src'); $('#wvpin').reset(); }
 async function wSee(id) { const w = rows.wage_workers.find(x => x.id === id), c = store.get(vKey(), {}); WP.view = id;
   $('#wvt').textContent = `Bank card: ${w ? w.name : ''}`; $('#wvm').textContent = ''; $('#wvpin').hidden = true; $('#wvimg').hidden = true; $('#wview').hidden = false;
   if (Date.now() < WP.unl) return wImg();
@@ -1161,21 +1172,25 @@ const ckDay = at => wIso(new Date(at));
 async function checkClock() { if (!user) return; const key = 'ck_can_' + user.email.toLowerCase(); let ok = store.get(key, false);
   if (navigator.onLine) { try { const { data, error } = await sb.rpc('can_clock'); if (!error) { ok = data === true; store.set(key, ok); } else if (/PGRST202|schema cache/.test((error.code || '') + error.message)) ok = false; } catch (e) { } }
   CK.can = ok; $('#ctab').hidden = !ok; if (!ok) { CK.list = []; store.set('ck_list', []); if ($('#clock').classList.contains('on')) show('map'); } else if (location.hash === '#clock' && !$('#clock').classList.contains('on')) show('clock'); flushClock(); }
-async function loadClock() { if (!CK.can || !navigator.onLine) return; const f = new Date(); f.setHours(0, 0, 0, 0);
+async function loadClock() { if (!CK.can || !navigator.onLine) return; loadConsents(); const f = new Date(); f.setHours(0, 0, 0, 0);
   const { data, error } = await sb.rpc('clock_list', { p_from: f.toISOString() }).then(r => r, e => ({ error: e })); if (error) return; CK.list = data || []; store.set('ck_list', CK.list); drawClock(); }
 const ckEv = w => { const m = new Map((w.ev || []).filter(e => ckDay(e.at) === today()).map(e => [e.id, e])); CK.q.filter(q => q.worker === w.id && ckDay(q.at) === today()).forEach(q => m.set(q.id, { ...q, wait: true })); return [...m.values()].sort((a, b) => new Date(a.at) - new Date(b.at)); };
 function drawClock() { $('#ckday').textContent = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  $('#cklist').innerHTML = CK.list.length ? CK.list.map(w => { const ev = ckEv(w), last = ev[ev.length - 1], isIn = last && last.kind === 'in';
-    return `<div class="ckrow ${isIn ? 'isin' : ''}"><div style="flex:1"><b>${esc(w.name)}</b><div class="small">${ev.length ? ev.map(e => `${e.kind === 'in' ? 'In' : 'Out'} ${ckT(e.at)}${e.wait ? ' (waiting for signal)' : ''}`).join(' · ') : '<span class="muted">Not clocked in today</span>'}</div></div><button class="btn ${isIn ? 'out' : last ? 'alt' : 'go'}" data-ck="${esc(w.id)}" data-kind="${isIn ? 'out' : 'in'}">${isIn ? 'Clock out' : last ? 'In again' : 'Clock in'}</button></div>`; }).join('') : '<p class="muted">No workers on the list yet. Dave or Betsie adds them under Wages.</p>'; }
-$('#cklist').addEventListener('click', e => { const b = e.target.closest('[data-ck]'); if (!b) return; CK.pick = { worker: b.dataset.ck, kind: b.dataset.kind, name: (CK.list.find(w => w.id === b.dataset.ck) || {}).name };
-  CK.pos = new Promise(res => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }) : res(null));
-  const i = $('#ckcam'); i.value = ''; i.click(); });
-$('#ckcam').onchange = async e => { const file = e.target.files[0], p = CK.pick, m = $('#ckm'); if (!file || !p || CK.busy) return; CK.busy = true; const at = new Date().toISOString(), id = uuid(); m.className = ''; m.textContent = `Saving ${p.name}…`;
-  try { const [blob, pos] = await Promise.all([shrink(file), CK.pos]); if (blob.type !== 'image/jpeg') { m.textContent = 'That photo could not be read. Please take it again.'; return; }
-    await idb.put('clock:' + id, blob);
+  $('#cklist').innerHTML = CK.list.length ? CK.list.filter(w => nHit($('#ckfind').value, w.name)).map(w => { const ev = ckEv(w), last = ev[ev.length - 1], isIn = last && last.kind === 'in';
+    return `<div class="ckrow ${isIn ? 'isin' : ''}"><div style="flex:1"><b>${esc(w.name)}</b><div class="small">${ev.length ? ev.map(e => `${e.kind === 'in' ? 'In' : 'Out'} ${ckT(e.at)}${e.wait ? ' (waiting for signal)' : ''}`).join(' · ') : '<span class="muted">Not clocked in today</span>'}</div>${CS.ok && !csOf(w.id) ? `<button class="tlink small" data-sign="${esc(w.id)}">Not signed yet: sign now</button>` : ''}</div><button class="btn ${isIn ? 'out' : last ? 'alt' : 'go'}" data-ck="${esc(w.id)}" data-kind="${isIn ? 'out' : 'in'}">${isIn ? 'Clock out' : last ? 'In again' : 'Clock in'}</button></div>`; }).join('') : '<p class="muted">No workers on the list yet. Dave or Betsie adds them under Wages.</p>'; }
+const ckPos = () => new Promise(res => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }) : res(null));
+$('#cklist').addEventListener('click', e => { const g = e.target.closest('[data-sign]'); if (g) { csOpen(g.dataset.sign, (CK.list.find(w => w.id === g.dataset.sign) || {}).name); return; }
+  const b = e.target.closest('[data-ck]'); if (!b) return; const p = { worker: b.dataset.ck, kind: b.dataset.kind, name: (CK.list.find(w => w.id === b.dataset.ck) || {}).name }, c = csOf(p.worker);
+  if (CS.ok && !c) { csOpen(p.worker, p.name, p); return; }
+  if (CS.ok && !c.photo) { CK.pos = ckPos(); ckRecord(p, null); return; }
+  CK.pick = p; CK.pos = ckPos(); const i = $('#ckcam'); i.value = ''; i.click(); });
+$('#ckcam').onchange = e => { const file = e.target.files[0]; if (file && CK.pick) ckRecord(CK.pick, file); };
+async function ckRecord(p, file) { const m = $('#ckm'); if (CK.busy) return; CK.busy = true; const at = new Date().toISOString(), id = uuid(); m.className = ''; m.textContent = `Saving ${p.name}…`;
+  try { const [blob, pos] = await Promise.all([file ? shrink(file) : null, CK.pos]); if (blob && blob.type !== 'image/jpeg') { m.textContent = 'That photo could not be read. Please take it again.'; return; }
+    if (blob) await idb.put('clock:' + id, blob);
     CK.q.push({ id, worker: p.worker, kind: p.kind, at, lat: pos ? pos.latitude : null, lon: pos ? pos.longitude : null, acc: pos ? pos.accuracy : null }); ckSave();
-    m.className = 'ok'; m.textContent = `✓ ${p.name} clocked ${p.kind} at ${ckT(at)}.${pos ? '' : ' The place was not saved: turn on location for this app.'}`; drawClock(); flushClock();
-  } catch (x) { m.className = 'warn'; m.textContent = 'Not saved. Please take the photo again.'; } finally { CK.busy = false; } };
+    m.className = 'ok'; m.textContent = `✓ ${p.name} clocked ${p.kind} at ${ckT(at)}${blob ? '' : ', without a photo'}.${pos ? '' : ' The place was not saved: turn on location for this app.'}`; drawClock(); flushClock();
+  } catch (x) { m.className = 'warn'; m.textContent = 'Not saved. Please try again.'; } finally { CK.busy = false; } }
 let ckFl = false;
 async function flushClock() { if (ckFl || !CK.q.length || !navigator.onLine || !user) return; ckFl = true;
   try { while (CK.q.length) { const q = CK.q[0], blob = await idb.get('clock:' + q.id), path = blob ? `${ckDay(q.at)}/${q.id}.jpg` : null;
@@ -1186,6 +1201,66 @@ async function flushClock() { if (ckFl || !CK.q.length || !navigator.onLine || !
   } catch (e) { console.warn('clock-in waiting', e); }
   ckFl = false; drawClock(); if ($('#wages').classList.contains('on')) loadClockWeek(); }
 addEventListener('online', flushClock); setInterval(flushClock, 30000);
+/* ---------- POPIA sign-off (consent.sql). Each signing is kept; the latest one counts. ---------- */
+const CS = { ok: store.get('cs_ok', false), setup: false, map: store.get('cs_map', {}), q: store.get('cs_q', []), cur: null, lang: 'en', ink: 0 };
+const csOf = id => { const w = CS.q.filter(q => q.worker === id).pop(); return w ? { ...w, wait: true } : CS.map[id] || null; };
+const CSV = '2026-12-27';
+const CST = {
+  en: { t: 'Your information', y: 'Yes', n: 'No', clear: 'Clear signature', save: 'Save', skip: 'Not now: clock without a photo',
+    p: [['Who we are', 'Draken Farming (Pty) Ltd, PO Box 614, Midstream, 1692. If you have questions, ask Dave or Betsie Bennett.'],
+      ['What we keep', 'Your name, phone number, bank account details, the days and times you work, where you were when you clocked in or out, and what you are paid.'],
+      ['Why', 'To pay you correctly and to keep the wage records the law requires (Basic Conditions of Employment Act). Without your name, work times and bank details we cannot record your work or pay into your bank account.'],
+      ['Photos', 'You choose below. You may say no. If you say no, you still get your work and your pay. You can change your mind at any time.'],
+      ['Who sees it', 'Dave and Betsie. The person who clocks you in sees only your name, your times and the photo they take. The information is kept by an online storage company, and its computers may be outside South Africa. We do not sell your information.'],
+      ['How long', 'Wage records are kept for 3 years after the last entry. Your photos are deleted when you leave or when you say no.'],
+      ['Your rights', 'You may ask to see your information, ask us to correct or delete it, and object to how we use it. You may complain to the Information Regulator: 0800 017 160, enquiries@inforegulator.org.za.']],
+    q1: 'May we take your photo when you clock in and out, and keep one photo of you?', q2: 'May we keep a photo of the front of your bank card? If no, you can give us your account number instead.',
+    s: 'I have read this, or it was read to me, and I understand it. I sign here with my finger:', need: 'Please sign in the box first.' },
+  zu: { t: 'Ulwazi lwakho', y: 'Yebo', n: 'Cha', clear: 'Sula isiginesha', save: 'Gcina', skip: 'Hhayi manje: ngena ngaphandle kwesithombe',
+    p: [['Singobani', 'I-Draken Farming (Pty) Ltd, PO Box 614, Midstream, 1692. Uma unemibuzo, buza uDave noma uBetsie Bennett.'],
+      ['Esikugcinayo', 'Igama lakho, inombolo yocingo, imininingwane ye-akhawunti yasebhange, izinsuku nezikhathi osebenza ngazo, indawo obukuyo uma ungena noma uphuma emsebenzini, nemali okhokhelwa yona.'],
+      ['Kungani', 'Ukuze sikukhokhele kahle futhi sigcine amarekhodi amaholo afunwa ngumthetho (Basic Conditions of Employment Act). Ngaphandle kwegama lakho, izikhathi zomsebenzi nemininingwane yasebhange, asikwazi ukubhala umsebenzi wakho noma ukukhokhela ebhange lakho.'],
+      ['Izithombe', 'Uyazikhethela ngezansi. Ungathi cha. Uma uthi cha, usazothola umsebenzi wakho nemali yakho. Ungashintsha umqondo noma nini.'],
+      ['Obani abakubonayo', 'UDave noBetsie. Umuntu okubhalisayo uma ungena ubona igama lakho, izikhathi zakho nesithombe asithathayo kuphela. Ulwazi lugcinwa yinkampani yokugcina ulwazi ku-inthanethi, futhi amakhompyutha ayo angaba ngaphandle kweNingizimu Afrika. Asiluthengisi ulwazi lwakho.'],
+      ['Isikhathi eside kangakanani', 'Amarekhodi amaholo agcinwa iminyaka emithathu ngemva kokubhalwa kokugcina. Izithombe zakho ziyasuswa uma uhamba noma uma uthi cha.'],
+      ['Amalungelo akho', 'Ungacela ukubona ulwazi lwakho, ucele silulungise noma silususe, futhi ungaphikisa indlela esilusebenzisa ngayo. Ungakhalaza ku-Information Regulator: 0800 017 160, enquiries@inforegulator.org.za.']],
+    q1: 'Singakuthatha isithombe uma ungena futhi uphuma emsebenzini, sigcine nesithombe sakho esisodwa?', q2: 'Singasigcina isithombe sangaphambili sekhadi lakho lasebhange? Uma uthi cha, ungasinika inombolo ye-akhawunti yakho.',
+    s: 'Ngikufundile lokhu, noma ngifundelwe khona, futhi ngiyakuqonda. Ngisayina lapha ngomunwe wami:', need: 'Sicela usayine ebhokisini kuqala.' } };
+async function loadConsents() { if (!navigator.onLine || !(CK.can || V.member)) return; const { data, error } = await sb.rpc('consent_list').then(r => r, e => ({ error: e }));
+  if (error) { if (/PGRST202|schema cache/.test((error.code || '') + ' ' + error.message)) { CS.ok = false; CS.setup = true; store.set('cs_ok', false); if (V.member && !WCK.setup) drawClockWeek(); } return; }
+  CS.ok = true; CS.setup = false; store.set('cs_ok', true); CS.map = Object.fromEntries((data || []).map(c => [c.worker, c])); store.set('cs_map', CS.map); drawClock(); drawWages(); flushConsent(); if (V.member) csPurge(); }
+/* A "no" means the photos go: Dave's or Betsie's phone deletes them */
+let csPg = false;
+async function csPurge() { if (csPg) return; csPg = true; try { for (const c of Object.values(CS.map)) { if (csOf(c.worker) !== CS.map[c.worker]) continue; const key = 'cs_pg_' + c.id; if (store.get(key, false)) continue; let ok = true;
+    if (!c.photo) ok = await wDelPhoto('face', c.worker) && await wPurgeClock(c.worker); if (!c.card) ok = await wDelPhoto('card', c.worker) && ok; if (ok) store.set(key, true); } } finally { csPg = false; } }
+function csText() { const L = CST[CS.lang]; $('#cst').textContent = `${CS.cur.name}: ${L.t}`; $('#cstext').innerHTML = L.p.map(([h, b]) => `<p><b>${esc(h)}.</b> ${esc(b)}</p>`).join('');
+  $('#csq1').textContent = L.q1; $('#csq2').textContent = L.q2; $$('.csy').forEach(x => x.textContent = L.y); $$('.csn').forEach(x => x.textContent = L.n); $('#csstm').textContent = L.s; $('#csclear').textContent = L.clear; $('#cssave').textContent = L.save; $('#csskip').textContent = L.skip; $('#csm').textContent = '';
+  $$('#cslang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === CS.lang)); }
+function csClear() { const c = $('#cspad'), r = c.getBoundingClientRect(), k = 2; c.width = Math.max(1, Math.round(r.width * k)); c.height = Math.round(r.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.strokeStyle = '#0f1f4d'; x.lineWidth = 5; x.lineCap = x.lineJoin = 'round'; CS.ink = 0; }
+function csOpen(id, name, clock = null) { CS.cur = { id, name: name || '', clock }; $('#csf').reset(); $('#csskip').hidden = !clock; $('#csv').hidden = false; csText(); csClear(); $('#csv .wvbox').scrollTop = 0; }
+function csClose() { $('#csv').hidden = true; CS.cur = null; }
+$('#csx').onclick = csClose; $('#csclear').onclick = csClear;
+$('#cslang').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) { CS.lang = b.dataset.l; csText(); } });
+$('#csskip').onclick = () => { const p = CS.cur.clock; csClose(); CK.pos = ckPos(); ckRecord(p, null); };
+{ const c = $('#cspad'); let last = null; const at = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.addEventListener('pointerdown', e => { e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (x) { } last = at(e); });
+  c.addEventListener('pointermove', e => { if (!last) return; const p = at(e), x = c.getContext('2d'); x.beginPath(); x.moveTo(...last); x.lineTo(...p); x.stroke(); CS.ink += Math.hypot(p[0] - last[0], p[1] - last[1]); last = p; });
+  for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { last = null; }); }
+$('#csf').onsubmit = e => { e.preventDefault(); const f = e.target, L = CST[CS.lang], u = CS.cur; if (CS.ink < 60) { $('#csm').textContent = L.need; return; }
+  const photo = f.photo.value === '1', card = f.card.value === '1', notice = [...L.p.map(([h, b]) => `${h}. ${b}`), `${L.q1} ${photo ? L.y : L.n}`, `${L.q2} ${card ? L.y : L.n}`, L.s].join('\n\n');
+  const q = [...CS.q, { id: uuid(), worker: u.id, lang: CS.lang, photo, card, notice, sig: $('#cspad').toDataURL('image/png'), at: new Date().toISOString() }];
+  try { localStorage.setItem('cs_q', JSON.stringify(q)); } catch (x) { $('#csm').textContent = 'Not saved: this phone is full.'; return; }
+  CS.q = q; csClose(); drawClock(); drawWages(); flushConsent(); const t = `✓ ${u.name} has signed.${u.clock ? ' Now tap Clock ' + u.clock.kind + '.' : ''}`; if (u.clock) { $('#ckm').className = 'ok'; $('#ckm').textContent = t; } toast(t); };
+let csFl = false;
+async function flushConsent() { if (csFl || !CS.q.length || !navigator.onLine || !user) return; csFl = true;
+  try { while (CS.q.length) { const q = CS.q[0]; const { error } = await sb.rpc('consent_add', { p_id: q.id, p_worker: q.worker, p_lang: q.lang, p_version: CSV, p_photo: q.photo, p_card: q.card, p_notice: q.notice, p_sig: q.sig, p_at: q.at }); if (error) throw error;
+    CS.map[q.worker] = { id: q.id, worker: q.worker, photo: q.photo, card: q.card, at: q.at }; store.set('cs_map', CS.map); CS.q.shift(); store.set('cs_q', CS.q); } if (V.member) csPurge(); } catch (e) { console.warn('sign-off waiting', e); }
+  csFl = false; drawClock(); drawWages(); }
+addEventListener('online', flushConsent); setInterval(flushConsent, 30000);
+async function csView(id) { const c = csOf(id); if (!c) return; WP.view = c.id; $('#wvt').textContent = 'POPIA sign-off'; $('#wvpin').hidden = true; $('#wvimg').hidden = true; $('#wvm').textContent = 'Opening…'; $('#wview').hidden = false;
+  const { data, error } = await sb.from('wage_consents').select('*').eq('id', c.id).maybeSingle().then(r => r, x => ({ error: x })); if (WP.view !== c.id) return; if (error || !data) { $('#wvm').textContent = 'Could not open it. Check your signal.'; return; }
+  $('#wvt').textContent = `POPIA sign-off: ${data.name}`; $('#wvm').classList.add('pre'); $('#wvm').textContent = `${data.notice}\n\n${new Date(data.at).toLocaleString('en-ZA', { dateStyle: 'long', timeStyle: 'short' })}. Signed on the phone of ${data.witness}.`;
+  if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.sig)) { $('#wvimg').src = data.sig; $('#wvimg').alt = 'Signature'; $('#wvimg').hidden = false; } }
 /* What Dave and Betsie see under Wages */
 const WCK = { ev: [], on: new Set(), setup: false };
 async function loadClockWeek() { if (!V.member || !navigator.onLine) return; const s = WG.start, a = new Date(s + 'T00:00'), b = new Date(wAdd(s, 7) + 'T00:00');
@@ -1193,12 +1268,14 @@ async function loadClockWeek() { if (!V.member || !navigator.onLine) return; con
   WCK.setup = !!error && /PGRST205|schema cache|does not exist|42P01/.test((error.code || '') + ' ' + error.message); if (error && !WCK.setup) return;
   WCK.ev = data || []; WCK.on = new Set(WCK.ev.filter(e => e.kind === 'in').map(e => e.worker + ckDay(e.at))); drawWages(); drawClockWeek(); }
 function drawClockWeek() { const el = $('#ckweek'); $('#ckstaff').hidden = WCK.setup;
-  if (WCK.setup) { el.innerHTML = '<div class="panel"><b>Photo clock-in is not switched on yet</b><p class="small">Run the clock-in setup text once in Supabase, then close and reopen the app.</p><a class="btn" style="display:inline-block;text-decoration:none" href="https://supabase.com/dashboard/project/avjaktfhboedogehztux/sql/new" target="_blank" rel="noopener">Open Supabase</a></div>'; return; }
+  if (WCK.setup || CS.setup) { el.innerHTML = '<div class="panel"><b>Photo clock-in and POPIA sign-off are not switched on yet</b><p class="small">1. Tap Copy setup text. 2. Tap Open Supabase, hold your finger in the big empty box and tap Paste. 3. Tap Run. 4. Close this app and open it again.</p><div class="links"><button class="btn" data-copysql>Copy setup text</button><a class="btn alt" style="text-decoration:none" href="https://supabase.com/dashboard/project/avjaktfhboedogehztux/sql/new" target="_blank" rel="noopener">Open Supabase</a></div><p class="small" id="sqlm" role="status"></p></div>'; if (WCK.setup) return; el.innerHTML += '<div></div>'; }
+  else el.innerHTML = '';
   const nm = id => (rows.wage_workers.find(w => w.id === id) || { name: 'Unknown' }).name, open = new Set($$('#ckweek details[open]').map(d => d.dataset.d)), days = [...new Set(WCK.ev.map(e => ckDay(e.at)))].sort().reverse();
   const far = e => e.lat == null ? 'no location' : dist(e.lat, e.lon, -28.6332, 29.0027) <= 5000 ? 'on the farm' : 'away from the farm';
-  el.innerHTML = days.length ? days.map((d, i) => { const E = WCK.ev.filter(e => ckDay(e.at) === d), W = [...new Set(E.map(e => e.worker))].sort((a, b) => nm(a).localeCompare(nm(b)));
+  el.innerHTML += days.length ? days.map((d, i) => { const E = WCK.ev.filter(e => ckDay(e.at) === d), W = [...new Set(E.map(e => e.worker))].sort((a, b) => nm(a).localeCompare(nm(b)));
     return `<details class="panel" data-d="${d}" ${open.has(d) || (!open.size && !i) ? 'open' : ''}><summary><b>${wFmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}</b> · ${W.length} worker${W.length === 1 ? '' : 's'}</summary>${W.map(w => `<div class="ckw"><b>${esc(nm(w))}</b>${E.filter(e => e.worker === w).map(e => `<div class="cke"><span>${e.kind === 'in' ? 'In' : 'Out'} <b>${ckT(e.at)}</b> <span class="small ${far(e) === 'on the farm' ? 'muted' : 'warn'}">${far(e)}</span>${new Date(e.received_at) - new Date(e.at) > 15 * 60e3 ? ` <span class="small muted">sent ${ckT(e.received_at)}</span>` : ''}</span><span>${e.path ? `<button class="btn alt sm" data-cp="${esc(e.id)}">Photo</button> ` : ''}<button class="x" data-cx="${esc(e.id)}" aria-label="Delete this clock-in">×</button></span></div>`).join('')}</div>`).join('')}</details>`; }).join('') : '<p class="muted small">No clock-ins this week.</p>'; }
-$('#ckweek').addEventListener('click', async e => { const p = e.target.closest('[data-cp]'), x = e.target.closest('[data-cx]'); const ev = WCK.ev.find(q => q.id === (p ? p.dataset.cp : x ? x.dataset.cx : '')); if (!ev) return;
+$('#ckweek').addEventListener('click', async e => { if (e.target.closest('[data-copysql]')) { try { const t = await Promise.all(['clock', 'consent'].map(f => fetch(`supabase/${f}.sql`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.text(); }))); await navigator.clipboard.writeText(t.join('\n')); $('#sqlm').textContent = '✓ Copied. Now tap Open Supabase and paste it.'; } catch (x) { $('#sqlm').textContent = 'Could not copy. Check your signal and tap it again.'; } return; }
+  const p = e.target.closest('[data-cp]'), x = e.target.closest('[data-cx]'); const ev = WCK.ev.find(q => q.id === (p ? p.dataset.cp : x ? x.dataset.cx : '')); if (!ev) return;
   if (p) { const w = rows.wage_workers.find(q => q.id === ev.worker); WP.view = null; $('#wvt').textContent = `${w ? w.name : ''}, ${ev.kind} ${ckT(ev.at)}`; $('#wvpin').hidden = true; $('#wvimg').hidden = true; $('#wvm').textContent = 'Opening…'; $('#wview').hidden = false; WP.view = ev.id;
     const { data, error } = await sb.storage.from('clock').createSignedUrl(ev.path, 60).then(r => r, q => ({ error: q })); if (WP.view !== ev.id) return; if (error || !data) { $('#wvm').textContent = 'Could not open the photo. Check your signal.'; return; }
     $('#wvm').textContent = ''; $('#wvimg').src = data.signedUrl; $('#wvimg').alt = 'Clock-in photo'; $('#wvimg').hidden = false; return; }

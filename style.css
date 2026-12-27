@@ -186,3 +186,7 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .ckrow{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-left:6px solid var(--line);border-radius:10px;background:var(--card);padding:12px;margin:8px 0}.ckrow.isin{border-left-color:#43a047}.ckrow .btn{min-height:52px}.btn.out{background:#b3261e}
 .wdays .seen{background:var(--amber);color:#221710;border-color:var(--amber)}
 .ckw{padding:8px 0;border-top:1px solid var(--line)}.cke{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+.nfind{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);margin:8px 0}
+.pre{white-space:pre-line}
+#csf fieldset{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:8px 12px}#csf legend{font-weight:700;padding:0 4px}#csf fieldset label{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-right:24px;font-size:17px}#csf input[type=radio]{width:22px;height:22px}
+#cspad{width:100%;height:170px;border:2px solid var(--teal);border-radius:10px;background:#fff;touch-action:none;display:block}#cslang{margin:10px 0}
