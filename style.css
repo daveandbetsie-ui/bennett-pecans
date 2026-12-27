@@ -169,3 +169,13 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .pp{display:flex;align-items:center;gap:5px;transform:translate(-9px,-50%);white-space:nowrap;width:max-content;font-size:13px;font-weight:700;color:#fff;background:#6a1b9a;border:2px solid #fff;border-radius:16px;padding:2px 9px;box-shadow:0 1px 5px #0008}.pp.old{background:#616161}
 .prow{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);border-left:5px solid #6a1b9a;border-radius:10px;background:var(--card);color:var(--ink);padding:10px 12px;margin:6px 0;min-height:48px}.prow.old{border-left-color:#9e9e9e}
 #pplBox ol{padding-left:20px;margin:8px 0}#pplBox li{margin:8px 0}#pplBox a.btn{display:inline-block;text-decoration:none;margin-top:4px}
+
+/* wages */
+.wnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}.wnav .btn{font-size:22px;padding:4px 18px}
+.wcard{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
+.wtop{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.wtop span{white-space:nowrap}
+.wdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wdays button{border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:52px;padding:2px 0;font-weight:800;font-size:18px;line-height:1.2}
+.wdays small{display:block;font-size:12px;font-weight:600}
+.wdays .cattle,.wk.cattle{background:#8a5a2b;color:#fff;border-color:#8a5a2b}.wdays .pecan,.wk.pecan{background:#4f7a28;color:#fff;border-color:#4f7a28}
+.wk{display:inline-block;border-radius:5px;padding:0 7px;font-weight:800}

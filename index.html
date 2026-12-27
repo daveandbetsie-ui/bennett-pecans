@@ -40,7 +40,7 @@
     <button data-v="rain">Rainfall</button>
     <button data-v="probes">Probes</button>
     <button data-v="blocks">Irrigation</button>
-    <button data-v="files">Documents</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
+    <button data-v="files">Documents</button><button data-v="wages" id="wtab" hidden>Wages</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
   </nav>
 </header>
 <div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="out">Sign out</button></div>
@@ -203,6 +203,25 @@
   <p class="muted small">Irritech design CO094, 12 Oct 2020. Mainline 160 mm class 6; manifolds 125–75 mm PVC with HDPE ends; laterals 32–15 mm class 3. Tree counts come from the drawing.</p>
   <div class="scroll"><table class="tbl" id="bt"><thead><tr><th>Block</th><th>Orchard</th><th>Area</th><th>Flow</th><th>Trees</th><th>Ukulinga</th><th>Barton</th><th>Suttex</th></tr></thead><tbody></tbody></table></div>
   <p class="small muted">Block 6 shows 0.0 m³/h on the drawing: the flow was never filled in.</p>
+</div></section>
+<section class="view" id="wages"><div class="wrap">
+  <h2>Wages</h2>
+  <div id="wsetup" class="panel" hidden><b>One step left to switch this on</b><p class="small">The database needs its wages tables. Run the wages setup text once in Supabase, then close and reopen the app.</p><a class="btn" style="display:inline-block;text-decoration:none" href="https://supabase.com/dashboard/project/avjaktfhboedogehztux/sql/new" target="_blank" rel="noopener">Open Supabase</a></div>
+  <div id="wbody" hidden>
+    <div class="wnav"><button class="btn alt" id="wprev" aria-label="Week before">‹</button><b id="wwk"></b><button class="btn alt" id="wnext" aria-label="Week after">›</button></div>
+    <div class="panel"><span class="small muted" id="wpay"></span><div class="big" id="wtot">R 0</div><div class="small" id="wsplit"></div></div>
+    <p class="small muted">Tap a day to change it: <span class="wk cattle">C</span> cattle, <span class="wk pecan">P</span> pecans, blank for not working.</p>
+    <div id="wlist"></div>
+    <div class="links"><button class="btn alt" id="wcopy">Copy last week's days</button><button class="btn alt" id="wshare">Send pay list</button></div>
+    <p class="small" id="wmsg" role="status"></p>
+    <h3>Workers</h3>
+    <div class="panel"><button class="btn" id="wpick">Add from my phone contacts</button>
+      <p class="small muted" id="wpickn">Your contact list opens. Search for "farm", tick the workers, then tap Done.</p>
+      <form class="f" id="wadd"><div class="cols"><label>Name<input name="name" required></label><label>Phone<input name="phone" type="tel"></label></div><button class="btn alt">Add worker</button></form></div>
+    <div class="panel"><form class="f" id="wrate"><label>Pay per day for everyone (R)<input name="rate" inputmode="decimal" required></label><button class="btn alt">Save pay per day</button></form>
+      <p class="small muted">Applies to the week shown and later weeks. Earlier weeks keep the rate they were paid at.</p></div>
+    <div id="wwork"></div>
+  </div>
 </div></section>
 <section class="view" id="vault"><div class="wrap">
   <h2>🔒 Private</h2>

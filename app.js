@@ -29,6 +29,8 @@ const TABLES = { obs: 'created_at', apps: 'app_date', rain: 'rain_date', notes: 
 const KEY = { obs: 'id', apps: 'id', rain: 'rain_date', notes: 'id', docs: 'id', plans: 'id', plan_items: 'id' };
 let outbox = store.get('outbox', []);
 for (const k in TABLES) rows[k] = store.get('cache_' + k, []);
+// Wages tables are kept out of TABLES: they load on their own, for Dave and Betsie only.
+for (const k of ['wage_workers', 'wage_days']) { KEY[k] = 'id'; rows[k] = store.get('cache_' + k, []); }
 
 /* ---------- photo store (IndexedDB) ---------- */
 const idb = (() => { let p; const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('bp', 1); r.onupgradeneeded = () => r.result.createObjectStore('blobs'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
@@ -119,7 +121,7 @@ function realtime() {
 addEventListener('online', () => { syncLabel(); flush(); loadAll(); });
 addEventListener('offline', syncLabel);
 setInterval(() => { if (outbox.length) flush(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && user) { loadAll(); flush(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && user) { loadAll(); flush(); if ($('#wages').classList.contains('on')) loadWages(); } });
 
 /* ---------- auth ---------- */
 async function startAuth() {
@@ -143,7 +145,7 @@ $('#out').onclick = async () => { if (outbox.length && !confirmOnce($('#out'), '
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (v === 'vault' && !V.member) v = 'map'; $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
@@ -961,7 +963,7 @@ async function pinHash(pin, salt) { const k = await crypto.subtle.importKey('raw
   return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(salt), iterations: 150000, hash: 'SHA-256' }, k, 256)); }
 async function checkVault() { if (!user) return; let ok = store.get('vm_' + user.email.toLowerCase(), false);
   if (navigator.onLine) { try { const { data, error } = await sb.rpc('is_private_member'); if (!error) { ok = data === true; store.set('vm_' + user.email.toLowerCase(), ok); } } catch (e) { } }
-  V.member = ok; $('#vtab').hidden = !ok; if (!ok && $('#vault').classList.contains('on')) show('map'); }
+  V.member = ok; $('#vtab').hidden = $('#wtab').hidden = !ok; if (!ok) { ['wage_workers', 'wage_days'].forEach(t => { rows[t] = []; saveLocal(t); }); if ($('#vault').classList.contains('on') || $('#wages').classList.contains('on')) show('map'); } }
 function vLock(msg) { V.until = 0; V.docs = []; clearTimeout(V.timer); $('#vdl').innerHTML = ''; $('#vfinb').innerHTML = ''; $('#vloanb').innerHTML = ''; $('#vbody').hidden = true; if ($('#vault').classList.contains('on')) vaultShow(); if (msg) $('#vmsg').textContent = msg; }
 function vOpen() { V.until = Date.now() + 5 * 60e3; clearTimeout(V.timer); V.timer = setTimeout(() => vLock('Locked after 5 minutes.'), 5 * 60e3);
   $('#vlock').hidden = true; $('#vbody').hidden = false; $('#vmsg').textContent = ''; const c = store.get(vKey(), {});
@@ -1050,8 +1052,67 @@ $('#vdf').onsubmit = async e => { e.preventDefault(); if (Date.now() > V.until) 
   if (r2.error) { $('#vdmsg').textContent = 'Saved the file but not its details: ' + r2.error.message; return; }
   V.docs.unshift(r2.data); drawPdocs(); $('#vdmsg').textContent = 'Uploaded.'; f.reset(); };
 
+/* ---------- wages (Dave and Betsie only; enforced in Supabase by wages.sql) ---------- */
+const WG = { start: null, ok: store.get('wagesOk', false), ver: 0, setup: false };
+const wIso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const wAdd = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return wIso(d); };
+const wSat = iso => wAdd(iso, -((new Date(iso + 'T12:00').getDay() + 1) % 7));
+const wFmt = (iso, o = { day: 'numeric', month: 'short' }) => new Date(iso + 'T12:00').toLocaleDateString('en-ZA', o);
+const wR = n => 'R ' + (Math.round(n * 100) / 100).toLocaleString('en-ZA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const wDays = s => rows.wage_days.filter(d => d.day >= s && d.day <= wAdd(s, 6));
+const wPeople = s => { const has = new Set(wDays(s).map(d => d.worker)); return rows.wage_workers.filter(w => w.active !== false || has.has(w.id)).sort((a, b) => a.name.localeCompare(b.name)); };
+const wRate = () => { const w = rows.wage_workers.find(x => x.active !== false); return w ? +w.rate : 220; };
+const wTel = p => String(p || '').replace(/\D/g, '').replace(/^0027/, '27').replace(/^0/, '27');
+const wQueue = (t, op, row) => { WG.ver++; return queue(t, op, row); };
+function wagesShow() { if (!WG.start) WG.start = wSat(today()); drawWages(); loadWages(); }
+async function loadWages() { if (!navigator.onLine || !V.member) return; const s = WG.start, v = WG.ver, a = wAdd(s, -7), b = wAdd(s, 13);
+  const [w, d] = await Promise.all([sb.from('wage_workers').select('*'), sb.from('wage_days').select('*').gte('day', a).lte('day', b)]).catch(e => [{ error: e }, {}]);
+  if (w.error || d.error) { const m = [w.error, d.error].map(e => e ? (e.code || '') + ' ' + e.message : '').join(' '); if (/does not exist|schema cache|PGRST205|42P01/.test(m)) { WG.ok = false; WG.setup = true; store.set('wagesOk', false); } drawWages(); return; }
+  WG.ok = true; WG.setup = false; store.set('wagesOk', true);
+  if (v !== WG.ver) { setTimeout(loadWages, 1500); drawWages(); return; } // something was tapped meanwhile: fetch again
+  rows.wage_workers = w.data; rows.wage_days = [...rows.wage_days.filter(x => x.day < a || x.day > b), ...d.data];
+  outbox.filter(o => o.table === 'wage_workers' || o.table === 'wage_days').forEach(o => { const L = rows[o.table], i = L.findIndex(r => r.id === o.row.id); if (o.op === 'delete') { if (i >= 0) L.splice(i, 1); } else if (i >= 0) L[i] = { ...L[i], ...o.row }; else L.push({ ...o.row }); });
+  saveLocal('wage_workers'); saveLocal('wage_days'); drawWages(); }
+function wSums() { const D7 = wDays(WG.start), sum = k => D7.filter(d => !k || d.work === k).reduce((a, d) => a + +d.rate, 0), n = k => D7.filter(d => d.work === k).length; return { all: sum(), c: sum('cattle'), p: sum('pecan'), nc: n('cattle'), np: n('pecan') }; }
+function drawWages() { if (!WG.start) return; const s = WG.start, fri = wAdd(s, 6);
+  $('#wsetup').hidden = !WG.setup; $('#wbody').hidden = !WG.ok;
+  if (!WG.ok) return;
+  $('#wwk').textContent = `Sat ${wFmt(s)} – Fri ${wFmt(fri)}`; $('#wpay').textContent = `Owed on Friday ${wFmt(fri, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  const S = wSums(); $('#wtot').textContent = wR(S.all); $('#wsplit').textContent = `Cattle ${wR(S.c)} (${S.nc} days) · Pecans ${wR(S.p)} (${S.np} days)`;
+  const by = new Map(wDays(s).map(d => [d.worker + d.day, d])), P = wPeople(s), dd = [0, 1, 2, 3, 4, 5, 6].map(i => wAdd(s, i));
+  $('#wlist').innerHTML = P.length ? P.map(w => { const mine = dd.map(d => by.get(w.id + d)).filter(Boolean);
+    return `<div class="wcard"><div class="wtop"><b>${esc(w.name)}</b><span>${mine.length} day${mine.length === 1 ? '' : 's'} · <b>${wR(mine.reduce((a, d) => a + +d.rate, 0))}</b></span></div><div class="wdays">${dd.map(d => { const r = by.get(w.id + d), k = r ? r.work : ''; return `<button class="${k}" data-ww="${esc(w.id)}" data-wd="${d}" aria-label="${esc(w.name)}, ${wFmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${k || 'not working'}"><small>${wFmt(d, { weekday: 'short' }).slice(0, 3)}</small>${k ? k[0].toUpperCase() : '–'}</button>`; }).join('')}</div></div>`; }).join('') : '<p class="muted">No workers yet. Add them below.</p>';
+  const A = rows.wage_workers.filter(w => w.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+  $('#wwork').innerHTML = A.map(w => `<div class="doc"><div style="flex:1"><b>${esc(w.name)}</b><div class="small">${w.phone ? `<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a>` : '<span class="muted">No number</span>'}</div></div><button class="btn alt sm" data-wx="${esc(w.id)}">Remove</button></div>`).join('');
+  if (document.activeElement !== $('#wrate').rate) $('#wrate').rate.value = wRate();
+  const can = 'contacts' in navigator && 'ContactsManager' in window; $('#wpick').hidden = !can; if (!can) $('#wpickn').textContent = 'To pick straight from your contacts, open this app on your Android phone. On this device, type them in here.'; }
+function wSet(worker, day, work) { const id = `${worker}_${day}`, w = rows.wage_workers.find(x => x.id === worker), old = rows.wage_days.find(d => d.id === id);
+  if (!work) { if (old) wQueue('wage_days', 'delete', { id }); } else wQueue('wage_days', 'insert', { id, worker, day, work, rate: old ? +old.rate : +w.rate }); }
+$('#wlist').addEventListener('click', e => { const b = e.target.closest('[data-ww]'); if (!b) return; const { ww, wd } = b.dataset, r = rows.wage_days.find(d => d.id === `${ww}_${wd}`);
+  wSet(ww, wd, !r ? 'cattle' : r.work === 'cattle' ? 'pecan' : ''); const n = $(`#wlist [data-ww="${CSS.escape(ww)}"][data-wd="${wd}"]`); if (n) n.focus({ preventScroll: true }); });
+const wGo = n => { WG.start = wAdd(WG.start, n); $('#wmsg').textContent = ''; drawWages(); loadWages(); };
+$('#wprev').onclick = () => wGo(-7); $('#wnext').onclick = () => wGo(7);
+$('#wcopy').onclick = () => { const s = WG.start, act = new Set(rows.wage_workers.filter(w => w.active !== false).map(w => w.id)), have = new Set(wDays(s).map(d => d.id)); let n = 0;
+  wDays(wAdd(s, -7)).forEach(d => { const day = wAdd(d.day, 7); if (act.has(d.worker) && !have.has(`${d.worker}_${day}`)) { wSet(d.worker, day, d.work); n++; } });
+  $('#wmsg').textContent = n ? `Copied ${n} days. Days already filled in were left alone.` : 'Nothing to copy from last week.'; };
+$('#wshare').onclick = async () => { const s = WG.start, S = wSums(), L = wPeople(s).map(w => [w, wDays(s).filter(d => d.worker === w.id)]).filter(x => x[1].length);
+  if (!L.length) { $('#wmsg').textContent = 'No days filled in for this week yet.'; return; }
+  const text = [`Wages: Sat ${wFmt(s)} to Fri ${wFmt(wAdd(s, 6))}`, ...L.map(([w, d]) => `${w.name}: ${d.length} day${d.length === 1 ? '' : 's'} = ${wR(d.reduce((a, x) => a + +x.rate, 0))}`), `Total: ${wR(S.all)}`].join('\n');
+  try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); $('#wmsg').textContent = 'Pay list copied. Paste it where you need it.'; } } catch (e) { if (e.name !== 'AbortError') $('#wmsg').textContent = 'Could not send the pay list.'; } };
+function wAddWorker(name, phone) { name = String(name || '').trim(); phone = String(phone || '').trim(); if (!name) name = phone; if (!name) return false;
+  const t = wTel(phone), dup = rows.wage_workers.find(w => t ? wTel(w.phone) === t : w.name.toLowerCase() === name.toLowerCase());
+  if (dup) { if (dup.active !== false) return false; wQueue('wage_workers', 'update', { id: dup.id, active: true, name, rate: wRate() }); return true; }
+  wQueue('wage_workers', 'insert', { id: uuid(), name, phone: phone || null, rate: wRate(), active: true }); return true; }
+$('#wpick').onclick = async () => { let c; try { c = await navigator.contacts.select(['name', 'tel'], { multiple: true }); } catch (e) { $('#wmsg').textContent = ''; $('#wpickn').textContent = 'The contact list did not open. Type the worker in below instead.'; return; }
+  const n = c.filter(x => wAddWorker((x.name || [])[0], (x.tel || [])[0])).length; if (c.length) $('#wpickn').textContent = `Added ${n} worker${n === 1 ? '' : 's'}${c.length > n ? `; ${c.length - n} already on the list` : ''}.`; };
+$('#wadd').onsubmit = e => { e.preventDefault(); const f = e.target; const ok = wAddWorker(f.elements.name.value, f.phone.value); $('#wpickn').textContent = ok ? 'Worker added.' : 'That worker is already on the list.'; if (ok) f.reset(); };
+$('#wrate').onsubmit = e => { e.preventDefault(); const r = +String(e.target.rate.value).replace(',', '.'); if (!(r > 0)) return; e.target.rate.blur();
+  rows.wage_workers.filter(w => w.active !== false && +w.rate !== r).map(w => w.id).forEach(id => wQueue('wage_workers', 'update', { id, rate: r }));
+  rows.wage_days.filter(d => d.day >= WG.start && +d.rate !== r).map(d => d.id).forEach(id => wQueue('wage_days', 'update', { id, rate: r })); toast(`Pay per day is now ${wR(r)}`); };
+$('#wwork').addEventListener('click', e => { const b = e.target.closest('[data-wx]'); if (b && confirmOnce(b, 'Tap again')) wQueue('wage_workers', 'update', { id: b.dataset.wx, active: false }); });
+
 /* ---------- redraw ---------- */
-function redraw(t) { if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } if (t === 'apps') drawJobs(); }
+function redraw(t) { if (t === 'wage_workers' || t === 'wage_days') { drawWages(); return; } if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } if (t === 'apps') drawJobs(); }
 function redrawAll() { drawObs(); drawIssues(); drawFeed(); drawRain(); drawDocs(); drawPlans(); fillPick(); drawJobs(); panel(); }
 drawFeed(); drawRain(); drawDocs();
 
