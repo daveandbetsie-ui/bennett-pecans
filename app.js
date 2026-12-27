@@ -60,6 +60,7 @@ function applyLocal(table, op, row) {
   saveLocal(table); redraw(table);
 }
 async function queue(table, op, row, photoKeys = []) {
+  if (FARM.ok && myRole(row.farm_id || FARM.cur) === 'viewer') { toast('View only: you can look around this farm, but not change anything.'); return; }
   if (FARM.ok && TABLES[table] && !row.farm_id) row = { ...row, farm_id: FARM.cur };
   outbox.push({ id: uuid(), table, op, row, photoKeys }); store.set('outbox', outbox);
   applyLocal(table, op, row); syncLabel(); flush();
@@ -381,7 +382,7 @@ const farmName = id => (FARM.list.find(f => f.id === id) || {}).name || (id === 
 const myRole = id => (FARM.list.find(f => f.id === id) || {}).role;
 function farmUI() { const sel = $('#farmsel'), nm = farmName(FARM.cur);
   $('#farmname').textContent = nm; document.title = nm + ' App';
-  if (FARM.ok && FARM.list.length) { sel.innerHTML = FARM.list.map(f => `<option value="${esc(f.id)}" ${f.id === FARM.cur ? 'selected' : ''}>${esc(f.name)}${f.role === 'guest' ? ' (shared with you)' : ''}</option>`).join('') + '<option value="__farms">⚙ Farms &amp; sharing…</option>'; sel.hidden = false; $('#farmname').hidden = true; }
+  if (FARM.ok && FARM.list.length) { sel.innerHTML = FARM.list.map(f => `<option value="${esc(f.id)}" ${f.id === FARM.cur ? 'selected' : ''}>${esc(f.name)}${f.role === 'guest' ? ' (shared with you)' : f.role === 'viewer' ? ' (view only)' : ''}</option>`).join('') + '<option value="__farms">⚙ Farms &amp; sharing…</option>'; sel.hidden = false; $('#farmname').hidden = true; }
   else { sel.hidden = true; $('#farmname').hidden = false; }
   document.body.classList.toggle('nodk', FARM.cur !== 'draken'); try { navUI(); } catch (_) {}
   const on = $('.view.on'); if (FARM.cur !== 'draken' && on && DK_ONLY.includes(on.id)) show('obs'); }
@@ -405,14 +406,14 @@ function drawFarms() { const el = $('#farmsp'); if (!el) return; const me = user
   if (!FARM.ok) { el.innerHTML = `<h2>Farms &amp; sharing</h2><p>More than one farm isn't switched on yet. The database step still has to be run in Supabase. Until then everything here is Draken Farming.</p>
     <ol class="small"><li><button class="btn" id="fsqlcopy">Copy the setup text</button></li><li><a class="btn alt" href="https://supabase.com/dashboard/project/avjaktfhboedogehztux/sql/new" target="_blank" rel="noopener">Open the Supabase SQL editor</a></li><li>Press and hold in the empty box, tap <b>Paste</b>, then tap <b>Run</b> (confirm the warning if one pops up).</li><li>Come back here and pull down to refresh.</li></ol><p class="small" id="fmsg" role="status"></p>`;
     $('#fsqlcopy').onclick = async () => { try { const t = await (await fetch('supabase/farms.sql?v=' + Date.now(), { cache: 'no-store' })).text(); await navigator.clipboard.writeText(t); $('#fmsg').textContent = 'Copied. Now open the SQL editor and paste.'; } catch (e) { $('#fmsg').textContent = 'Could not copy on this phone: ' + e.message; } }; return; }
-  const roleTxt = r => r === 'owner' ? 'owner' : r === 'member' ? 'works on this farm' : 'shared with you';
+  const roleTxt = r => r === 'owner' ? 'owner' : r === 'member' ? 'works on this farm' : r === 'viewer' ? 'view only (demo)' : 'shared with you';
   const inv = FARM.inv.length ? `<div class="fcard" style="border-color:#1a73e8"><h3>Invitations for you</h3>${FARM.inv.map(i => `<div style="margin:6px 0"><b>${esc((FARM.names && FARM.names.get(i.farm_id)) || i.farm_id)}</b> · from ${esc(i.invited_by)} · ${i.role === 'member' ? 'to work on the farm' : 'to see the farm'}<br><button class="btn sm" data-fans="${i.id}" data-ok="1">Accept</button> <button class="btn alt sm" data-fans="${i.id}" data-ok="0">Decline</button></div>`).join('')}</div>` : '';
   const farms = FARM.list.map(f => { const own = f.role === 'owner', ppl = FARM.mem.filter(x => x.farm_id === f.id), pend = FARM.out.filter(x => x.farm_id === f.id), lk = !!store.get('flock_' + f.id, '');
     return `<div class="fcard"><h3>${esc(f.name)} ${f.id === FARM.cur ? '<span class="pend">open now</span>' : `<button class="btn sm" data-fopen="${esc(f.id)}">Open</button>`}</h3><div class="small muted">You: ${roleTxt(f.role)}</div>
-      ${own ? `<div class="small" style="margin-top:6px"><b>People who can open it</b>${ppl.map(x => `<div>${esc(x.email)} · ${roleTxt(x.role).replace('shared with you', 'family (shared)')}${x.email !== me ? ` <button class="btn alt sm" data-frm="${esc(f.id)}" data-em="${esc(x.email)}">Remove</button>` : ''}</div>`).join('')}
-        ${pend.length ? `<b>Waiting for them to accept</b>${pend.map(x => `<div>${esc(x.email)} · ${x.role === 'member' ? 'works on this farm' : 'family'} <button class="btn alt sm" data-fcx="${x.id}">Cancel</button></div>`).join('')}` : ''}</div>
+      ${own ? `<div class="small" style="margin-top:6px"><b>People who can open it</b>${ppl.map(x => `<div>${esc(x.email)} · ${roleTxt(x.role).replace('shared with you', 'family (shared)')}${x.email !== me && x.role !== 'owner' ? ` <button class="btn alt sm" data-frole="${esc(f.id)}" data-em="${esc(x.email)}" data-to="${x.role === 'viewer' ? 'guest' : 'viewer'}">${x.role === 'viewer' ? 'Let them add' : 'Make view only'}</button>` : ''}${x.email !== me ? ` <button class="btn alt sm" data-frm="${esc(f.id)}" data-em="${esc(x.email)}">Remove</button>` : ''}</div>`).join('')}
+        ${pend.length ? `<b>Waiting for them to accept</b>${pend.map(x => `<div>${esc(x.email)} · ${x.role === 'member' ? 'works on this farm' : x.role === 'viewer' ? 'view only (demo)' : 'family, can add'} <button class="btn alt sm" data-fcx="${x.id}">Cancel</button></div>`).join('')}` : ''}</div>
         <form class="f" data-fshare="${esc(f.id)}" style="margin-top:6px"><label>Share this farm with (email)<input type="email" name="em" required></label>
-          <label>As<select name="role"><option value="guest">Family: can see and add to this farm</option><option value="member">Works on this farm (staff)</option></select></label><button class="btn alt">Send invitation</button>
+          <label>As<select name="role"><option value="viewer">Family, view only (demo): can look, can't change anything</option><option value="guest">Family: can see and add to this farm</option><option value="member">Works on this farm (staff)</option></select></label><button class="btn alt">Send invitation</button>
           <div class="small muted">Nothing opens for them until they accept it in their app.</div></form>
         <details class="small"><summary>Rename this farm</summary><form class="f" data-fren="${esc(f.id)}"><input name="nm" value="${esc(f.name)}" required><button class="btn alt sm">Save name</button></form></details>`
       : `<button class="btn alt sm" data-frm="${esc(f.id)}" data-em="${esc(me)}" style="margin-top:6px">Leave this farm</button>`}
@@ -434,6 +435,7 @@ async function fcall(fn, args, ok) { const msg = $('#fmsg'); if (msg) msg.textCo
 $('#farmsp').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.fopen) { switchFarm(b.dataset.fopen); show('obs'); return; }
   if (b.dataset.fans) { const ok = b.dataset.ok === '1'; if (await fcall('farm_answer', { p_invite: b.dataset.fans, p_accept: ok }, ok ? 'Accepted. Pick the farm at the top.' : 'Declined.')) farmUI(); return; }
+  if (b.dataset.frole) { await fcall('farm_set_role', { p_farm: b.dataset.frole, p_email: b.dataset.em, p_role: b.dataset.to }, b.dataset.to === 'viewer' ? 'Done. They can now only look.' : 'Done. They can now add things.'); return; }
   if (b.dataset.frm && confirmOnce(b, 'Tap again to confirm')) { await fcall('farm_remove', { p_farm: b.dataset.frm, p_email: b.dataset.em }, 'Removed.'); return; }
   if (b.dataset.fcx) { await fcall('farm_cancel_invite', { p_invite: b.dataset.fcx }, 'Invitation cancelled.'); return; }
   if (b.dataset.fcre) { await fcall('farm_allow_creator', { p_email: b.dataset.fcre, p_allow: false }, 'Removed.'); return; }
@@ -491,7 +493,7 @@ $('#out').onclick = async () => { if ((outbox.length || CK.q.length || CS.q.leng
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; setTimeout(() => { try { navMark(v); hdrFix(); if (v === 'map' && map) map.invalidateSize(); } catch (_) {} }, 0); scrollTo(0, 0); if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'home') setTimeout(() => { $$('#home [data-sec]').forEach(b => b.setAttribute('aria-current', b.dataset.sec === SEC)); history.replaceState(null, '', '#home'); }, 0); if (v === 'plant') setTimeout(() => drawIdeas($('#pidea'), 'planting'), 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; setTimeout(() => { try { navMark(v); hdrFix(); if (v === 'map' && map) map.invalidateSize(); } catch (_) {} }, 0); scrollTo(0, 0); if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'home') setTimeout(() => { $$('#home [data-sec]').forEach(b => b.setAttribute('aria-current', b.dataset.sec === SEC)); history.replaceState(null, '', '#home'); }, 0); if (v === 'plant') setTimeout(() => drawIdeas($('#pidea'), 'planting'), 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => { map.invalidateSize(); if (!window.__fitDone && map.getSize().y > 50) { window.__fitDone = 1; fitAll(); } }, 80); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
@@ -533,6 +535,7 @@ function drawIssues() { if (!issueLayer) return; issueLayer.clearLayers(); const
       m.bindTooltip(`<b>${esc(txt)}</b>${g.L.length > 1 ? ` (${g.L.length})` : ''}<br>${esc(SEVN[top.sev] || '')}${nt ? ' · ' + esc(nt.length > 40 ? nt.slice(0, 40) + '…' : nt) : ''}`, { permanent: true, direction: 'top', offset: [0, -12], className: 'isslbl' }); } });
   issZoom(); }
 function issZoom() { if (map) map.getContainer().classList.toggle('isszoom', map.getZoom() >= 19); }
+function fitAll() { if (map && T.length) map.fitBounds(L.latLngBounds(T.map(t => [t.lat, t.lon])), { padding: [20, 20] }); }
 function centerOn(ll, z) { map.setView(ll, z ?? map.getZoom(), { animate: false }); const h = Math.max($('#sheet').offsetHeight, $('#map').offsetHeight * 0.5); map.panBy([0, h / 2], { animate: false }); }
 function pick(t, center) { lastPick = Date.now(); quiet = false; $('#sheet').classList.remove('min'); sel = t; selRing.setLatLng([t.lat, t.lon]).addTo(map); if (center) centerOn([t.lat, t.lon], Math.max(map.getZoom(), 19)); panel(); }
 
