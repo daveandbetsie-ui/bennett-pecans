@@ -36,7 +36,7 @@
 
 <div id="app" hidden>
 <header>
-  <div class="hrow"><span class="logo"><img src="icons/mark.png" alt=""></span><h1 id="farmh"><span id="farmname">Draken Farming</span><select id="farmsel" aria-label="Choose farm" hidden></select></h1><span id="sync" class="st">…</span><button id="menu" class="hb" aria-label="Account">⋯</button></div>
+  <div class="hrow"><button class="logo" id="homeb" aria-label="Home: choose pecan nuts, livestock or planting" style="border:0;padding:0;cursor:pointer"><img src="icons/mark.png" alt=""></button><h1 id="farmh"><span id="farmname">Draken Farming</span><select id="farmsel" aria-label="Choose farm" hidden></select></h1><span id="sync" class="st">…</span><button id="menu" class="hb" aria-label="Account">⋯</button></div>
   <nav id="tabs">
     <button data-v="map" aria-selected="true">Map</button><button data-v="doctor">🩺 Tree Doctor</button><button data-v="cattle">🐄 Cattle Doctor</button>
     <button data-v="obs">Field log</button>
@@ -50,8 +50,24 @@
     <button data-v="files">Documents</button><button data-v="clock" id="ctab" hidden>Clock in</button><button data-v="wages" id="wtab" hidden>Wages</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
   </nav>
 </header>
+<button id="secbar" class="secbar" aria-label="Change section">…</button>
 <div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="farmsbtn">Farms &amp; sharing</button><button class="btn alt" id="out">Sign out</button></div>
 
+<section class="view" id="home"><div class="wrap">
+  <h2 style="margin-bottom:4px">What would you like to look at?</h2>
+  <p class="small muted" style="margin-top:0">You can come back here any time: tap the logo at the top left.</p>
+  <div class="hgrid">
+    <button data-sec="pecans"><span class="hi">🌰</span><b>Pecan nuts</b><span class="small">Map, Farm Doctor, sprays, leaf and soil, irrigation</span></button>
+    <button data-sec="livestock"><span class="hi">🐄</span><b>Livestock</b><span class="small">Cattle, horses, sheep, goats, pigs</span></button>
+    <button data-sec="planting"><span class="hi">🌽</span><b>Planting</b><span class="small">Maize, sugar beans, soya beans, wheat</span></button>
+  </div>
+  <div class="hcommon"><button data-go="rain">🌧️ Rainfall</button><button data-go="files">📄 Documents</button><button data-go="farms">🏡 Farms &amp; sharing</button></div>
+</div></section>
+<section class="view" id="plant"><div class="wrap">
+  <div class="dhead"><div><h2 style="margin:0">🌽 Planting</h2><div class="small" id="plsub"></div></div><button class="btn alt sm" data-secchange="planting">Change crop</button></div>
+  <div class="panel"><b>In development.</b> <span class="small">The planting pages (lands, planting dates, seed, fertiliser, sprays, rain and yield per land) are still to be built. Photo diagnosis already works: tap <b>Farm Doctor</b> below. Post what you'd like these pages to track in the ideas box.</span></div>
+  <div class="panel"><h3 style="margin-top:0">Ideas for the planting pages</h3><p class="small muted">Shared by every farm in the app; ideas only, never a farm's records.</p><div id="pidea"></div></div>
+</div></section>
 <section class="view" id="farms"><div class="wrap" id="farmsp"></div></section>
 <section class="view" id="cattle"><div class="wrap">
   <div class="dhead"><div><h2 style="margin:0">🩺 Farm Doctor</h2><div class="small" id="lvsub">🐄 Livestock · Cattle</div></div><button class="btn alt sm" data-fdchange>Change</button></div>
@@ -99,8 +115,8 @@
   <form id="flockpw" class="f" style="margin-top:10px"><label>Or your account password<input type="password" name="pw" autocomplete="current-password"></label><button class="btn alt">Unlock</button></form>
   <p class="small" id="flockmsg" role="status"></p><button class="btn alt" id="flockback" style="margin-top:8px">Choose another farm</button></div></div>
 <section class="view" id="doctor"><div class="wrap">
-  <div class="dhead"><div><h2 style="margin:0">🩺 Farm Doctor</h2><div class="small">🌳 Pecan nut trees</div></div><button class="btn alt sm" data-fdchange>Change</button></div>
-  <div class="panel" id="dmonth"></div>
+  <div class="dhead"><div><h2 style="margin:0">🩺 Farm Doctor</h2><div class="small" id="dsub">🌳 Pecan nut trees</div></div><button class="btn alt sm" data-fdchange>Change</button></div>
+  <div class="panel pecan-only" id="dmonth"></div>
   <div class="panel f" id="dpanel"><h3 style="margin-top:0">Something looks wrong? Take a photo</h3>
     <p class="small muted">A leaf, nut, shoot, trunk or bug. Get a diagnosis and what to do about it.</p>
     <div class="cols"><label class="ph">📷 Take a photo<input type="file" id="dcam" accept="image/*" capture="environment"></label><label class="ph">🖼️ From gallery<input type="file" id="dgal" accept="image/*"></label></div>
@@ -113,9 +129,9 @@
       <button class="btn alt" id="dclaude" style="margin-top:6px">Ask in the Claude app instead</button>
       <button class="btn alt" id="dlog" style="margin-top:6px">Log it in the field log</button>
       <p class="small" id="dmsg" role="status"></p>
-      <div id="dmatch"></div>
+      <div id="dmatch" class="pecan-only"></div>
     </div></div>
-  <div class="panel"><h3 style="margin-top:0">Common pecan problems</h3>
+  <div class="panel pecan-only"><h3 style="margin-top:0">Common pecan problems</h3>
     <div class="chips" id="dparts"></div><div id="dlist"></div>
     <p class="small muted">General guide for pecans in KZN. Shortlands' leaf and soil results and the product label always come first. Check products against the SAPPA list before spraying.</p></div>
 </div></section>

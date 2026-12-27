@@ -245,6 +245,7 @@ function drMatch() { const part = $('#dpart').value, L = window.DOCTOR.problems.
   $('#dmatch').innerHTML = L.length ? `<details style="margin-top:10px"><summary class="small"><b>Compare it yourself with ${L.length} common problems for ${esc($('#dpart').selectedOptions[0].textContent.toLowerCase())}</b> (tap to open)</summary><p class="small">Not every spot or mark is a problem. If none of these fit and the tree is growing well, it's most likely healthy.</p>${probCards(L)}</details>` : ''; }
 $('#dpart').onchange = drMatch;
 function drPrompt() { const m = window.DOCTOR.months[new Date().getMonth() + 1]; const part = $('#dpart').selectedOptions[0].textContent.toLowerCase(), note = $('#dnote').value.trim();
+  if (SEC === 'planting') { const cr = CROPS[CROP][1].toLowerCase(); return `Farm Doctor, crops: ${cr} on a farm at Oliviershoek near Bergville, KwaZulu-Natal, South Africa (summer rainfall, about 1,200 m altitude). It is ${MONTHS[new Date().getMonth()]}. The photo shows ${part} of our ${cr}.${note ? ' What I noticed: ' + note + '.' : ''} Please tell me whether anything is actually wrong. It may well be healthy or normal for its growth stage; if so, say so plainly and don't invent a problem. If something is wrong, say what it most likely is (pest, disease, nutrient shortage, weed, herbicide damage or something else), how sure you are and what else it could be, how serious it is, and exactly what I should do. If a spray is needed, name products registered for ${cr} in South Africa and say to check the label and my agronomist.`; }
   return `Tree Doctor (Draken Farming pecan orchard, Oliviershoek near Bergville, KwaZulu-Natal, South Africa; summer rainfall, about 1,200 m altitude). It is ${MONTHS[new Date().getMonth()]}, ${m.stage.toLowerCase()}. The photo shows ${part} of a pecan tree.${note ? ' What I noticed: ' + note + '.' : ''} Please tell me whether anything is actually wrong. It may well be healthy or normal for this stage; if so, say so plainly and don't invent a problem. If something is wrong, say what it most likely is (pest, disease, nutrient problem or something else), how sure you are and what else it could be, how serious it is, and exactly what I should do about it. If a spray is needed, name products registered for pecans in South Africa and the rate, and say what to check with my agronomist.`; }
 
 function busyStart(box, btn) { const t0 = Date.now(), old = btn.innerHTML; const msgs = ['Looking at the photo…', 'Checking for pests and diseases…', 'Comparing with this time of year…', 'Writing the advice…'];
@@ -290,42 +291,82 @@ function doctorChooser() { sheet('Farm Doctor', [['🌳', 'Pecan nut trees', ope
 document.addEventListener('click', e => { if (e.target.closest('[data-fdchange]')) doctorChooser(); });
 setSpecies(SP);
 
+
+/* ---------- sections: the app opens on "What would you like to look at?" ---------- */
+const CROPS = { maize: ['🌽', 'Maize'], sugarbeans: ['🫘', 'Sugar beans'], soya: ['🌱', 'Soya beans'], wheat: ['🌾', 'Wheat'] };
+let SEC = store.get('sec', 'pecans'), CROP = store.get('crop', 'maize'); if (!CROPS[CROP]) CROP = 'maize';
+const NAVS = {
+  pecans: [['map', '🗺️', 'Map', 'map obs'], ['pdoc', '🩺', 'Farm Doctor', 'doctor'], ['add', '＋', 'Add', ''], ['feed', '💧', 'Sprays', 'feed'], ['more', '☰', 'More', '']],
+  livestock: [['ldoc', '🩺', 'Farm Doctor', 'cattle'], ['ltreat', '💉', 'Treat', ''], ['add', '＋', 'Add', ''], ['lrec', '📋', 'Records', ''], ['more', '☰', 'More', '']],
+  planting: [['cdoc', '🩺', 'Farm Doctor', 'doctor'], ['plant', '🌽', 'Planting', 'plant'], ['add', '＋', 'Add', ''], ['rain', '🌧️', 'Rainfall', 'rain'], ['more', '☰', 'More', '']] };
+function applySec() { const b = document.body; b.classList.toggle('sec-pecans', SEC === 'pecans'); b.classList.toggle('sec-live', SEC === 'livestock'); b.classList.toggle('sec-plant', SEC === 'planting');
+  const sb2 = $('#secbar'), sp = SPECIES[SP], cr = CROPS[CROP];
+  sb2.textContent = SEC === 'livestock' ? `${sp[0]} Livestock · ${sp[1]}` : SEC === 'planting' ? `${cr[0]} Planting · ${cr[1]}` : '🌰 Pecan nuts';
+  $('#bnav').innerHTML = NAVS[SEC].map(([k, ic, lb, vs]) => `<button data-nav="${k}" data-views="${vs}"${k === 'add' ? ' class="addb"' : ''}><span class="ni">${ic}</span><span>${lb}</span></button>`).join('');
+  if (SEC === 'pecans' && FARM.cur !== 'draken') { const m = $('#bnav [data-nav=map]'); m.innerHTML = '<span class="ni">📝</span><span>Field log</span>'; }
+  if (SEC === 'livestock' && SP !== 'cattle') $$('#bnav [data-nav=ltreat],#bnav [data-nav=lrec]').forEach(x => x.hidden = true);
+  $('#dsub').textContent = SEC === 'planting' ? `${cr[0]} Planting · ${cr[1]}` : '🌳 Pecan nut trees'; $('#plsub').textContent = `${cr[0]} ${cr[1]}`;
+  const dp = $('#dpart'); dp.innerHTML = SEC === 'planting' ? '<option value="leaf">Leaves</option><option value="stem">The stem or stalk</option><option value="head">Cob, pod or ear</option><option value="root">Roots</option><option value="plant">The whole plant or land</option><option value="bug">A bug or insect</option>'
+    : '<option value="leaf">A leaf or leaves</option><option value="nut">A nut / shuck</option><option value="shoot">A shoot or branch tip</option><option value="trunk">The trunk or a branch</option><option value="bug">A bug or insect</option><option value="tree">The whole tree</option>';
+  navMark(($('.view.on') || {}).id || 'home'); }
+function setSec(k) { SEC = k; store.set('sec', k); applySec(); }
+function goPecans() { setSec('pecans'); show(FARM.cur === 'draken' ? 'map' : 'obs'); }
+function goLive(k) { setSpecies(k); setSec('livestock'); show('cattle'); goPanel('#kpanel'); }
+function goPlant(k) { CROP = CROPS[k] ? k : 'maize'; store.set('crop', CROP); setSec('planting'); show('plant'); drawIdeas($('#pidea'), 'planting'); }
+function cropChooser() { sheet('Which crop?', Object.entries(CROPS).map(([k, v]) => [v[0], v[1], () => goPlant(k)]), true); }
+function homeChooser() { show('home'); }
+speciesChooser = function () { sheet('Which animals?', Object.entries(SPECIES).map(([k, v]) => [v[0], v[1], () => goLive(k)]), true); };
+doctorChooser = function () { sheet('Farm Doctor: what do you want to diagnose?', [['🌳', 'Pecan nut trees', () => { setSec('pecans'); openTreeDoc(); }], ['🐄', 'Livestock (cattle, horses, sheep, goats, pigs)', speciesChooser], ['🌽', 'Crops (maize, sugar beans, soya, wheat)', () => sheet('Which crop?', Object.entries(CROPS).map(([k, v]) => [v[0], v[1], () => { CROP = k; store.set('crop', k); setSec('planting'); show('doctor'); goPanel('#dpanel'); }]), true)]], true); };
+$('#home').addEventListener('click', e => { const b = e.target.closest('[data-sec],[data-go]'); if (!b) return;
+  if (b.dataset.go) { show(b.dataset.go); return; } const k = b.dataset.sec; if (k === 'pecans') goPecans(); else if (k === 'livestock') speciesChooser(); else cropChooser(); });
+$('#homeb').onclick = homeChooser; $('#secbar').onclick = homeChooser;
+document.addEventListener('click', e => { const b = e.target.closest('[data-secchange]'); if (b) cropChooser(); });
+
 /* ---------- bottom navigation (owners see everything; foremen see the day-to-day pages) ---------- */
 const isOwner = () => FARM.ok ? myRole(FARM.cur) === 'owner' : !!V.member;
 const NAVMAP = { map: 'map', doctor: 'doctor', cattle: 'doctor', feed: 'feed' };
-function navMark(v) { $$('#bnav [data-nav]').forEach(b => b.removeAttribute('aria-current')); const k = NAVMAP[v] || (v === 'obs' && FARM.cur !== 'draken' ? 'map' : 'more'); const b = $(`#bnav [data-nav="${k}"]`); if (b) b.setAttribute('aria-current', 'page');
+function navMark(v) { $$('#bnav [data-nav]').forEach(b => b.removeAttribute('aria-current')); const b = [...$$('#bnav [data-nav]')].find(x => (x.dataset.views || '').split(' ').includes(v)) || (v === 'home' ? null : $('#bnav [data-nav=more]')); if (b) b.setAttribute('aria-current', 'page');
   $$('.dsw [data-v2]').forEach(x => x.setAttribute('aria-pressed', x.dataset.v2 === v)); }
-function navUI() { const first = $('#bnav [data-nav="map"]'); if (!first) return; const dk = FARM.cur === 'draken'; first.innerHTML = dk ? '<span class="ni">🗺️</span><span>Map</span>' : '<span class="ni">📝</span><span>Field log</span>'; first.dataset.go = dk ? 'map' : 'obs';
-  const h = $('header'); if (h) document.documentElement.style.setProperty('--hdr', h.offsetHeight + 'px'); }
+function navUI() { try { applySec(); } catch (_) {}
+  hdrFix(); }
+function hdrFix() { const h = $('header'), sb3 = $('#secbar'); if (h && h.offsetHeight) document.documentElement.style.setProperty('--hdr', (h.offsetHeight + (sb3 ? sb3.offsetHeight : 0)) + 'px'); }
 function sheet(title, items, list) { $('#bsh').textContent = title; const g = $('#bsg'); g.classList.toggle('list', !!list);
   g.innerHTML = items.map((it, i) => `<button data-bi="${i}"><span class="ni">${it[0]}</span><span>${esc(it[1])}</span></button>`).join(''); g._items = items; $('#bsheet').hidden = false; }
 const sheetClose = () => { $('#bsheet').hidden = true; };
 $('#bsx').onclick = sheetClose; $('#bsheet').addEventListener('click', e => { if (e.target.id === 'bsheet') sheetClose(); const b = e.target.closest('[data-bi]'); if (b) { const it = $('#bsg')._items[+b.dataset.bi]; sheetClose(); it[2](); } });
 function moreItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = [];
-  L.push(['📝', 'Field log', () => show('obs')]);
-  if (dk) L.push(['🗺️', 'Map', () => show('map')]);
-  L.push(['🩺', 'Farm Doctor', doctorChooser], ['💧', 'Sprays & fert.', () => show('feed')], ['🌧️', 'Rainfall', () => show('rain')]);
-  if (dk) L.push(['📡', 'Probes', () => show('probes')], ['🚿', 'Irrigation', () => show('blocks')]);
+  if (SEC === 'pecans') { L.push(['📝', 'Field log', () => show('obs')]); if (dk) L.push(['🗺️', 'Map', () => show('map')]);
+    L.push(['🩺', 'Farm Doctor', openTreeDoc], ['💧', 'Sprays & fert.', () => show('feed')]);
+    if (dk) L.push(['📡', 'Probes', () => show('probes')], ['🚿', 'Irrigation', () => show('blocks')]);
+    if (dk && own) L.push(['🍃', 'Leaf sap', () => show('leaf')], ['🟫', 'Soil', () => show('soil')]); }
+  else if (SEC === 'livestock') { L.push(['🩺', 'Farm Doctor', () => { show('cattle'); goPanel('#kpanel'); }]); if (SP === 'cattle') L.push(['💉', 'Treat an animal', () => { show('cattle'); goPanel('#ctf'); }], ['📋', 'Records', () => { show('cattle'); goPanel('#clist'); }], ['📈', 'Trends', () => { show('cattle'); goPanel('#ctrend'); }]);
+    L.push(['🔁', 'Other animals', speciesChooser]); }
+  else { L.push(['🌽', 'Planting', () => show('plant')], ['🩺', 'Farm Doctor', () => { show('doctor'); goPanel('#dpanel'); }], ['🔁', 'Other crop', cropChooser]); }
+  L.push(['🏠', 'Home: pecans, livestock or planting', homeChooser], ['🌧️', 'Rainfall', () => show('rain')], ['📄', 'Documents', () => show('files')]);
   if (dk && CK.can) L.push(['⏱️', 'Clock in', () => show('clock')]);
-  if (dk && own) L.push(['🍃', 'Leaf sap', () => show('leaf')], ['🟫', 'Soil', () => show('soil')]);
-  L.push(['📄', 'Documents', () => show('files')]);
   if (dk && V.member) L.push(['💰', 'Wages', () => show('wages')], ['🔒', 'Private', () => show('vault')]);
   L.push(['🏡', 'Farms & sharing', () => show('farms')], ['👤', 'Account / sign out', () => { $('#acct').hidden = false; scrollTo(0, 0); }]);
   return L; }
 function addItems() { const dk = FARM.cur === 'draken', L = [];
-  L.push(['🩺', 'Farm Doctor: diagnose a tree or an animal from a photo', doctorChooser]);
-  L.push(['📝', 'Log a tree problem', () => { show('obs'); setTimeout(() => $('#of').scrollIntoView({ behavior: 'smooth' }), 100); }]);
-  L.push(['🐄', 'Treat a cow (treatment record)', () => { setSpecies('cattle'); show('cattle'); setTimeout(() => $('#ctf').scrollIntoView({ behavior: 'smooth' }), 150); }]);
-  if (dk) L.push(['🚜', 'Spray tank done', () => { show('feed'); setTimeout(() => ($('#jobs') || $('#af')).scrollIntoView({ behavior: 'smooth' }), 150); }]);
-  L.push(['💧', 'Log a spray or fertiliser', () => { show('feed'); setTimeout(() => $('#af').scrollIntoView({ behavior: 'smooth' }), 150); }]);
+  if (SEC === 'pecans') {
+    L.push(['🩺', 'Photo of a tree problem: diagnose it', openTreeDoc]);
+    L.push(['📝', 'Log a tree problem', () => { show('obs'); setTimeout(() => $('#of').scrollIntoView({ behavior: 'smooth' }), 100); }]);
+    if (dk) L.push(['🚜', 'Spray tank done', () => { show('feed'); setTimeout(() => ($('#jobs') || $('#af')).scrollIntoView({ behavior: 'smooth' }), 150); }]);
+    L.push(['💧', 'Log a spray or fertiliser', () => { show('feed'); setTimeout(() => $('#af').scrollIntoView({ behavior: 'smooth' }), 150); }]); }
+  else if (SEC === 'livestock') {
+    L.push(['🩺', `Photo of a sick ${SPECIES[SP][2]}: diagnose it`, () => { show('cattle'); goPanel('#kpanel'); }]);
+    if (SP === 'cattle') L.push(['💉', 'Treat an animal (treatment record)', () => { show('cattle'); goPanel('#ctf'); }]); }
+  else L.push(['🩺', `Photo of a ${CROPS[CROP][1].toLowerCase()} problem: diagnose it`, () => { show('doctor'); goPanel('#dpanel'); }], ['💡', 'An idea for the planting pages', () => { show('plant'); drawIdeas($('#pidea'), 'planting'); }]);
   L.push(['🌧️', 'Record rain', () => show('rain')]);
   if (dk && CK.can) L.push(['⏱️', 'Clock workers in or out', () => show('clock')]);
   return L; }
 $('#bnav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (!b) return; const n = b.dataset.nav;
   if (n === 'more') sheet('Everything', moreItems()); else if (n === 'add') sheet('What do you want to add?', addItems(), true);
-  else if (n === 'map') show(b.dataset.go || 'map'); else if (n === 'doctor') doctorChooser(); else show(n); });
+  else if (n === 'map') show(FARM.cur === 'draken' ? 'map' : 'obs'); else if (n === 'pdoc') openTreeDoc(); else if (n === 'cdoc') { show('doctor'); goPanel('#dpanel'); }
+  else if (n === 'ldoc') { show('cattle'); goPanel('#kpanel'); } else if (n === 'ltreat') { show('cattle'); goPanel('#ctf'); } else if (n === 'lrec') { show('cattle'); goPanel('#clist'); }
+  else if (n === 'plant') { show('plant'); drawIdeas($('#pidea'), 'planting'); } else show(n); });
 document.addEventListener('click', e => { const b = e.target.closest('.dsw [data-v2]'); if (b) show(b.dataset.v2); });
-addEventListener('resize', navUI); setTimeout(() => { navUI(); navMark(($('.view.on') || {}).id || 'map'); }, 50);
+addEventListener('resize', navUI); setTimeout(() => { if (!/^#t-/.test(location.hash)) show('home'); navUI(); }, 60);
 
 /* ---------- farms: one app, each farm private; owners share by invitation, only after the other person accepts ---------- */
 const farmName = id => (FARM.list.find(f => f.id === id) || {}).name || (id === 'draken' ? 'Draken Farming' : id);
@@ -442,7 +483,7 @@ $('#out').onclick = async () => { if ((outbox.length || CK.q.length || CS.q.leng
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; setTimeout(() => { try { navMark(v); } catch (_) {} }, 0); scrollTo(0, 0); if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; setTimeout(() => { try { navMark(v); hdrFix(); if (v === 'map' && map) map.invalidateSize(); } catch (_) {} }, 0); scrollTo(0, 0); if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'home') setTimeout(() => { $$('#home [data-sec]').forEach(b => b.setAttribute('aria-current', b.dataset.sec === SEC)); history.replaceState(null, '', '#home'); }, 0); if (v === 'plant') setTimeout(() => drawIdeas($('#pidea'), 'planting'), 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
