@@ -316,8 +316,14 @@ function drawFarms() { const el = $('#farmsp'); if (!el) return; const me = user
   const cre = myRole('draken') === 'owner' ? `<div class="fcard"><h3>Family who may start their own farm</h3>${FARM.cre.map(c => `<div class="small">${esc(c.email)} <button class="btn alt sm" data-fcre="${esc(c.email)}" data-on="0">Remove</button></div>`).join('') || '<div class="small muted">Nobody yet.</div>'}
     <form class="f" id="fcre" style="margin-top:6px"><label>Email<input type="email" name="em" required></label><button class="btn alt">Allow</button></form></div>` : '';
   el.innerHTML = `<h2>Farms &amp; sharing</h2><p class="small">Each farm is private. A farm owner can share it with someone, and it only opens for them once they accept. Updates to the app reach every farm.</p><p id="fmsg" class="small" role="status"></p>${inv}${farms}${create}${cre}
+    ${myRole('draken') === 'owner' ? `<div class="fcard"><h3>🩺 Doctor key (for photo diagnosis)</h3><div class="small" id="dkst">Checking…</div>
+      <form class="f" id="dkf" style="margin-top:6px"><label>Paste your Claude key here<input type="password" name="k" autocomplete="off" placeholder="sk-ant-…" required></label><button class="btn">Save key</button></form>
+      <div class="small muted">Make the key at platform.claude.com → API keys → Create key → Somewhere else. It is stored safely in the database, never on the phone.</div></div>` : ''}
     <div class="fcard"><h3>Ideas for the app</h3><p class="small muted">Shared by all farms: ideas only, never a farm's own records.</p><div id="fidea"></div></div>`;
-  drawIdeas($('#fidea'), null); }
+  drawIdeas($('#fidea'), null);
+  if ($('#dkst')) { sb.rpc('doctor_key_ok').then(({ data, error }) => { $('#dkst').innerHTML = error ? 'The doctor setup (doctor.sql) still needs to be loaded in Supabase.' : data ? '✓ A key is saved. Paste a new one below only if you want to replace it.' : 'No key saved yet.'; }); }
+  const dkf = $('#dkf'); if (dkf) dkf.onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('doctor_set_key', { p_key: dkf.k.value }); dkf.k.value = '';
+    $('#dkst').innerHTML = error ? `<span style="color:#b42318">${esc(error.message.replace(/^.*?:\s*/, ''))}</span>` : '✓ Key saved. Try Diagnose this photo now.'; }; }
 async function fcall(fn, args, ok) { const msg = $('#fmsg'); if (msg) msg.textContent = 'Working…'; const { error } = await sb.rpc(fn, args); if (error) { if (msg) msg.textContent = error.message.replace(/^.*?:\s*/, ''); return false; } if (msg) msg.textContent = ok || 'Done.'; await loadFarms(); drawFarms(); return true; }
 $('#farmsp').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.fopen) { switchFarm(b.dataset.fopen); show('obs'); return; }

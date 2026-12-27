@@ -69,8 +69,22 @@ begin
   return jsonb_build_object(''status'', ''error'', ''answer'', a);
 end';
 
-revoke all on function public.doctor_ask(text, text, text, text), public.doctor_result(uuid) from public, anon;
-grant execute on function public.doctor_ask(text, text, text, text), public.doctor_result(uuid) to authenticated;
+create or replace function public.doctor_set_key(p_key text) returns text
+language plpgsql security definer set search_path = public as '
+declare k text := regexp_replace(coalesce(p_key, ''''), ''\s'', '''', ''g''); sid uuid;
+begin
+  if not is_farm_owner(''draken'') then raise exception ''only Dave or Betsie can do that''; end if;
+  if k !~ ''^sk-ant-'' or length(k) < 40 then raise exception ''that does not look like a Claude key (it should start with sk-ant-)''; end if;
+  select id into sid from vault.secrets where name = ''anthropic_key'' limit 1;
+  if sid is null then perform vault.create_secret(k, ''anthropic_key''); else perform vault.update_secret(sid, k); end if;
+  return ''saved'';
+end';
+create or replace function public.doctor_key_ok() returns boolean
+language sql stable security definer set search_path = public as '
+  select exists (select 1 from vault.decrypted_secrets where name = ''anthropic_key'' and regexp_replace(decrypted_secret, ''\s'', '''', ''g'') ~ ''^sk-ant-'');
+';
+revoke all on function public.doctor_ask(text, text, text, text), public.doctor_result(uuid), public.doctor_set_key(text), public.doctor_key_ok() from public, anon;
+grant execute on function public.doctor_ask(text, text, text, text), public.doctor_result(uuid), public.doctor_set_key(text), public.doctor_key_ok() to authenticated;
 do 'begin alter publication supabase_realtime add table public.cattle_treat; exception when others then null; end';
 notify pgrst, 'reload schema';
 select 'Done: cattle treatments and Tree Doctor are set up' as result;
