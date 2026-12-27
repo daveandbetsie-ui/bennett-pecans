@@ -210,6 +210,7 @@
   <p id="ckm" role="status"></p>
   <input id="ckfind" class="nfind" type="search" placeholder="Find a name" aria-label="Find a name">
   <div id="cklist"></div>
+  <button class="btn alt" id="ckall" type="button" hidden></button>
   <input type="file" id="ckcam" accept="image/*" capture="environment" hidden>
 </div></section>
 <section class="view" id="wages"><div class="wrap">
@@ -221,6 +222,7 @@
     <p class="small muted">Tap a day to change it: <span class="wk cattle">C</span> cattle, <span class="wk pecan">P</span> pecans, blank for not working.</p>
     <input id="wfind" class="nfind" type="search" placeholder="Find a name" aria-label="Find a name">
     <div id="wlist"></div>
+    <form class="panel f" id="wothf" hidden><label>Someone else worked this week?<select name="w" required></select></label><button class="btn alt">Add to this week</button></form>
     <div class="links"><button class="btn alt" id="wcopy">Copy last week's days</button><button class="btn alt" id="wshare">Send pay list</button></div>
     <p class="small" id="wmsg" role="status"></p>
     <h3>Clock-ins this week</h3>
@@ -231,7 +233,7 @@
     <div class="panel"><button class="btn" id="wpick">Add from my phone contacts</button>
       <p class="small muted" id="wpickn">Your contact list opens. Search for "farm", tick the workers, then tap Done.</p>
       <form class="f" id="wadd"><div class="cols"><label>Name<input name="name" required></label><label>Phone<input name="phone" type="tel"></label></div><button class="btn alt">Add worker</button></form>
-      <details><summary>Paste a list of names</summary><form class="f" id="wbulk"><label>One worker on each line. A phone number can follow the name after a comma.<textarea name="list" rows="6" required></textarea></label><button class="btn alt">Add everyone on the list</button></form></details></div>
+      <details><summary>Paste a list of names</summary><form class="f" id="wbulk"><label>One worker on each line. A phone number can follow the name after a comma. Names below a line that says Others stay off the weekly sheet until you need them.<textarea name="list" rows="6" required></textarea></label><button class="btn alt">Add everyone on the list</button></form></details></div>
     <div class="panel"><form class="f" id="wrate"><label>Pay per day for everyone (R)<input name="rate" inputmode="decimal" required></label><button class="btn alt">Save pay per day</button></form>
       <p class="small muted">Applies to the week shown and later weeks. Earlier weeks keep the rate they were paid at.</p></div>
     <p class="small" id="wphm" role="status"></p>

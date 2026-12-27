@@ -1,5 +1,9 @@
 -- Draken Farming App: photo clock-in.
 -- Run wages.sql first. Safe to run again.
+-- last day on the weekly list
+alter table public.wage_workers
+  add column if not exists last_on date;
+
 create table if not exists public.clock_staff (
   email text primary key);
 create table if not exists public.clock_events (
@@ -67,6 +71,8 @@ begin
   return (select coalesce(jsonb_agg(
     jsonb_build_object(
       'id', w.id, 'name', w.name,
+      'wk', coalesce(w.last_on >=
+        current_date - 61, false),
       'ev', (select coalesce(jsonb_agg(
         jsonb_build_object('id', e.id,
           'kind', e.kind, 'at', e.at)
@@ -98,6 +104,10 @@ begin
     p_acc, p_path,
     lower(auth.jwt()->>'email'))
   on conflict (id) do nothing;
+  update wage_workers w set last_on =
+    greatest(w.last_on, (least(p_at, now())
+      at time zone 'Africa/Johannesburg')::date)
+  where w.id = p_worker;
 end $fn$;
 
 revoke all on function public.can_clock()
