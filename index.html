@@ -38,7 +38,7 @@
 <header>
   <div class="hrow"><span class="logo"><img src="icons/mark.png" alt=""></span><h1 id="farmh"><span id="farmname">Draken Farming</span><select id="farmsel" aria-label="Choose farm" hidden></select></h1><span id="sync" class="st">…</span><button id="menu" class="hb" aria-label="Account">⋯</button></div>
   <nav id="tabs">
-    <button data-v="map" aria-selected="true">Map</button>
+    <button data-v="doctor" aria-selected="true">🩺 Tree Doctor</button><button data-v="map">Map</button>
     <button data-v="obs">Field log</button>
     <button data-v="feed">Sprays &amp; fert.</button>
     
@@ -61,7 +61,26 @@
   <button class="btn" id="flockbio">Unlock with fingerprint / face</button>
   <form id="flockpw" class="f" style="margin-top:10px"><label>Or your account password<input type="password" name="pw" autocomplete="current-password"></label><button class="btn alt">Unlock</button></form>
   <p class="small" id="flockmsg" role="status"></p><button class="btn alt" id="flockback" style="margin-top:8px">Choose another farm</button></div></div>
-<section class="view on" id="map">
+<section class="view on" id="doctor"><div class="wrap">
+  <h2>🩺 Tree Doctor</h2>
+  <div class="panel" id="dmonth"></div>
+  <div class="panel f"><h3 style="margin-top:0">Something looks wrong? Take a photo</h3>
+    <p class="small muted">A leaf, nut, shoot, trunk or bug. Get a diagnosis and what to do about it.</p>
+    <div class="cols"><label class="ph">📷 Take a photo<input type="file" id="dcam" accept="image/*" capture="environment"></label><label class="ph">🖼️ From gallery<input type="file" id="dgal" accept="image/*"></label></div>
+    <div id="dprev" class="phs"></div>
+    <div id="dask" hidden>
+      <label>What is it?<select id="dpart"><option value="leaf">A leaf or leaves</option><option value="nut">A nut / shuck</option><option value="shoot">A shoot or branch tip</option><option value="trunk">The trunk or a branch</option><option value="bug">A bug or insect</option><option value="tree">The whole tree</option></select></label>
+      <label>Anything else you noticed? (optional)<input id="dnote" placeholder="e.g. only on the lower branches, started last week"></label>
+      <button class="btn" id="dclaude" style="margin-top:6px">Ask Claude to diagnose this photo</button>
+      <button class="btn alt" id="dlog" style="margin-top:6px">Log it in the field log</button>
+      <p class="small" id="dmsg" role="status"></p>
+      <div id="dmatch"></div>
+    </div></div>
+  <div class="panel"><h3 style="margin-top:0">Common pecan problems</h3>
+    <div class="chips" id="dparts"></div><div id="dlist"></div>
+    <p class="small muted">General guide for pecans in KZN. Shortlands' leaf and soil results and the product label always come first. Check products against the SAPPA list before spraying.</p></div>
+</div></section>
+<section class="view" id="map">
   <div id="lmap"></div>
   <div class="mctl">
     <button id="gps" aria-label="Show my position" title="My position">◎</button>
@@ -316,6 +335,7 @@
 <script src="lib/leaflet.js"></script>
 <script src="lib/supabase.js"></script>
 <script src="data.js"></script>
+<script src="doctor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -131,6 +131,38 @@ setInterval(() => { if (outbox.length) flush(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user) { loadAll(); flush(); if ($('#wages').classList.contains('on')) { loadWages(); loadClockWeek(); } if ($('#clock').classList.contains('on')) loadClock(); flushClock(); } });
 
 
+
+/* ---------- Tree Doctor: this month's jobs, photo diagnosis via Claude, common problems ---------- */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DR = { m: new Date().getMonth() + 1, blob: null, key: null, part: 'all' };
+function drawDoctor() { const D2 = window.DOCTOR; if (!D2) return; const m = D2.months[DR.m], now = new Date().getMonth() + 1;
+  $('#dmonth').innerHTML = `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between"><button class="btn alt sm" data-dm="-1" aria-label="Previous month">‹</button><div style="text-align:center"><b>${MONTHS[DR.m - 1]}${DR.m === now ? ' (this month)' : ''}</b><div class="small">${esc(m.stage)}</div></div><button class="btn alt sm" data-dm="1" aria-label="Next month">›</button></div>
+    <p class="small muted" style="margin:6px 0">${esc(m.see)}</p><b>Do now</b><ul class="dm-list small">${m.doNow.map(x => `<li>${esc(x)}</li>`).join('')}</ul><b>Watch for</b><ul class="dm-list small">${m.watch.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <a class="small" href="#" data-dgo="feed">Open Sprays &amp; fert. →</a>`;
+  const parts = [['all', 'All'], ['leaf', 'Leaves'], ['nut', 'Nuts'], ['shoot', 'Shoots'], ['trunk', 'Trunk'], ['bug', 'Bugs']];
+  $('#dparts').innerHTML = parts.map(([k, v]) => `<button data-dp="${k}" aria-pressed="${DR.part === k}">${v}</button>`).join('');
+  $('#dlist').innerHTML = probCards(D2.problems.filter(p => DR.part === 'all' || p.part.includes(DR.part))); }
+const probCards = L => L.map(p => `<div class="prob"><h4>${esc(p.name)}</h4><div class="small"><b>Looks like:</b> ${esc(p.look)}</div><div class="small"><b>Why:</b> ${esc(p.why)}</div><div class="small"><b>What to do:</b> ${esc(p.fix)}</div><a class="small" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.q)}" target="_blank" rel="noopener">See photos →</a></div>`).join('');
+$('#doctor').addEventListener('click', e => { const b = e.target.closest('[data-dm],[data-dp],[data-dgo]'); if (!b) return; e.preventDefault();
+  if (b.dataset.dm) { DR.m = ((DR.m - 1 + +b.dataset.dm + 12) % 12) + 1; drawDoctor(); }
+  else if (b.dataset.dp) { DR.part = b.dataset.dp; drawDoctor(); } else show(b.dataset.dgo); });
+async function drPhoto(fl) { if (!fl) return; const b = await shrink(fl); DR.blob = b; DR.key = null; $('#dprev').innerHTML = `<img src="${URL.createObjectURL(b)}" alt="Photo to diagnose">`; $('#dask').hidden = false; $('#dmsg').textContent = ''; drMatch(); }
+$('#dcam').onchange = e => { drPhoto(e.target.files[0]); e.target.value = ''; };
+$('#dgal').onchange = e => { drPhoto(e.target.files[0]); e.target.value = ''; };
+function drMatch() { const part = $('#dpart').value, L = window.DOCTOR.problems.filter(p => p.part.includes(part === 'tree' ? 'leaf' : part));
+  $('#dmatch').innerHTML = L.length ? `<p class="small" style="margin-top:10px">Not every spot or mark is a problem: compare with these, and if none fit and the tree is growing well, it's most likely healthy.</p><p class="small"><b>Common causes for ${esc($('#dpart').selectedOptions[0].textContent.toLowerCase())} this time of year</b></p>` + probCards(L) : ''; }
+$('#dpart').onchange = drMatch;
+function drPrompt() { const m = window.DOCTOR.months[new Date().getMonth() + 1]; const part = $('#dpart').selectedOptions[0].textContent.toLowerCase(), note = $('#dnote').value.trim();
+  return `Tree Doctor (Draken Farming pecan orchard, Oliviershoek near Bergville, KwaZulu-Natal, South Africa; summer rainfall, about 1,200 m altitude). It is ${MONTHS[new Date().getMonth()]}, ${m.stage.toLowerCase()}. The photo shows ${part} of a pecan tree.${note ? ' What I noticed: ' + note + '.' : ''} Please tell me whether anything is actually wrong. It may well be healthy or normal for this stage; if so, say so plainly and don't invent a problem. If something is wrong, say what it most likely is (pest, disease, nutrient problem or something else), how sure you are and what else it could be, how serious it is, and exactly what I should do about it. If a spray is needed, name products registered for pecans in South Africa and the rate, and say what to check with my agronomist.`; }
+$('#dclaude').onclick = async () => { if (!DR.blob) return; const text = drPrompt(), file = new File([DR.blob], 'tree-doctor.jpg', { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text, title: 'Tree Doctor' }); $('#dmsg').textContent = 'In the share list, pick the Claude app. The question goes with the photo. If it doesn\'t appear in the message box, paste it (it\'s also copied).'; try { await navigator.clipboard.writeText(text); } catch (_) {} return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); } catch (_) {} const a = document.createElement('a'); a.href = URL.createObjectURL(DR.blob); a.download = 'tree-doctor.jpg'; a.click();
+  $('#dmsg').innerHTML = 'The photo has been saved and the question copied. <a href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a>, add the photo, paste the question and send.'; };
+$('#dlog').onclick = async () => { if (!DR.blob) return; const k = 'local:' + uuid(); await idb.put(k, DR.blob); urlCache.set('photos' + k, URL.createObjectURL(DR.blob)); pendingPhotos.push(k); drawPrev();
+  const f = $('#of'); const part = $('#dpart').selectedOptions[0].textContent.toLowerCase(); f.note.value = `Tree Doctor: ${part}${$('#dnote').value.trim() ? ' – ' + $('#dnote').value.trim() : ''}`;
+  DR.blob = null; $('#dprev').innerHTML = ''; $('#dask').hidden = true; $('#dnote').value = ''; show('obs'); toast('Photo added. Pick the tree or row, then Save.'); };
+drawDoctor();
+
 /* ---------- farms: one app, each farm private; owners share by invitation, only after the other person accepts ---------- */
 const farmName = id => (FARM.list.find(f => f.id === id) || {}).name || (id === 'draken' ? 'Draken Farming' : id);
 const myRole = id => (FARM.list.find(f => f.id === id) || {}).role;
@@ -240,7 +272,7 @@ $('#out').onclick = async () => { if ((outbox.length || CK.q.length || CS.q.leng
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'cattle') setTimeout(() => drawIdeas($('#cidea'), 'cattle'), 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); if (v === 'cattle') setTimeout(() => drawIdeas($('#cidea'), 'cattle'), 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
