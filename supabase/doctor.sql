@@ -31,7 +31,8 @@ begin
   if (select count(*) from doctor_req where email = e and created_at > now() - interval ''1 day'') >= 40 then
     raise exception ''daily limit of 40 diagnoses reached, try again tomorrow''; end if;
   select decrypted_secret into k from vault.decrypted_secrets where name = ''anthropic_key'' order by created_at desc limit 1;
-  if k is null then raise exception ''the Tree Doctor key has not been set up yet''; end if;
+  k := regexp_replace(coalesce(k, ''''), ''\s'', '''', ''g'');
+  if k = '''' then raise exception ''the Tree Doctor key has not been set up yet''; end if;
   nid := net.http_post(
     url := ''https://api.anthropic.com/v1/messages'',
     body := jsonb_build_object(''model'', ''claude-sonnet-5-5'', ''max_tokens'', 1500,
