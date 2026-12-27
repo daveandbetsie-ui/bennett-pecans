@@ -164,7 +164,7 @@ CF.onsubmit = async e => { e.preventDefault(); const f = CF, c = cCond(f.cond.va
   $('#cmsg').textContent = `Saved: ${rec.tag}, ${c.name}${rec.safe_date ? '. Not for slaughter or sale before ' + rec.safe_date : ''}.`;
   cAskFollow(rec, c); f.signs.value = ''; f.note.value = ''; f.temp.value = ''; f.tag.value = ''; f.weight.value = ''; f.date.value = today(); cProdFill(); };
 function cAskFollow(rec, c) { const box = $('#cfu'); box.hidden = false; const fu = c.fu || 2;
-  box.innerHTML = `<div class="prob" style="border-color:#1a73e8;background:#eef5ff"><b>Is a follow-up treatment needed for ${esc(rec.tag)}?</b>
+  box.innerHTML = `<div class="prob" style="border-color:#1a73e8;background:light-dark(#eef5ff,#13233b);color:var(--ink)"><b>Is a follow-up treatment needed for ${esc(rec.tag)}?</b>
     <form class="f" id="cfuf"><div class="cols"><label>On<input type="date" name="d" value="${addDays(today(), fu)}"></label><label>Treatment<select name="p"></select></label></div>
     <label>Dose<input name="dose" value="${esc(rec.dose || '')}"></label>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn">Yes, plan it</button><button class="btn alt" type="button" id="cfuno">No follow-up</button></div></form></div>`;
@@ -234,7 +234,7 @@ function drawDoctor() { const D2 = window.DOCTOR; if (!D2) return; const m = D2.
   const parts = [['all', 'All'], ['leaf', 'Leaves'], ['nut', 'Nuts'], ['shoot', 'Shoots'], ['trunk', 'Trunk'], ['bug', 'Bugs']];
   $('#dparts').innerHTML = parts.map(([k, v]) => `<button data-dp="${k}" aria-pressed="${DR.part === k}">${v}</button>`).join('');
   $('#dlist').innerHTML = probCards(D2.problems.filter(p => DR.part === 'all' || p.part.includes(DR.part))); }
-const probCards = L => L.map(p => `<div class="prob"><h4>${esc(p.name)}</h4><div class="small"><b>Looks like:</b> ${esc(p.look)}</div><div class="small"><b>Why:</b> ${esc(p.why)}</div><div class="small"><b>What to do:</b> ${esc(p.fix)}</div><a class="small" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.q)}" target="_blank" rel="noopener">See photos →</a></div>`).join('');
+const probCards = L => L.map(p => `<div class="prob"><h4>${esc(p.name)}</h4><div class="small"><b>Looks like:</b> ${esc(p.look)}</div><div class="small"><b>Why:</b> ${esc(p.why)}</div><div class="small"><b>What to do:</b> ${esc(p.fix)}</div><a class="small" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.q)}" target="_blank" rel="noopener">Show example pictures of this problem (opens Google Images) →</a></div>`).join('');
 $('#doctor').addEventListener('click', e => { const b = e.target.closest('[data-dm],[data-dp],[data-dgo]'); if (!b) return; e.preventDefault();
   if (b.dataset.dm) { DR.m = ((DR.m - 1 + +b.dataset.dm + 12) % 12) + 1; drawDoctor(); }
   else if (b.dataset.dp) { DR.part = b.dataset.dp; drawDoctor(); } else show(b.dataset.dgo); });
@@ -242,7 +242,7 @@ async function drPhoto(fl) { if (!fl) return; const b = await shrink(fl); DR.blo
 $('#dcam').onchange = e => { drPhoto(e.target.files[0]); e.target.value = ''; };
 $('#dgal').onchange = e => { drPhoto(e.target.files[0]); e.target.value = ''; };
 function drMatch() { const part = $('#dpart').value, L = window.DOCTOR.problems.filter(p => p.part.includes(part === 'tree' ? 'leaf' : part));
-  $('#dmatch').innerHTML = L.length ? `<p class="small" style="margin-top:10px">Not every spot or mark is a problem: compare with these, and if none fit and the tree is growing well, it's most likely healthy.</p><p class="small"><b>Common causes for ${esc($('#dpart').selectedOptions[0].textContent.toLowerCase())} this time of year</b></p>` + probCards(L) : ''; }
+  $('#dmatch').innerHTML = L.length ? `<details style="margin-top:10px"><summary class="small"><b>Compare it yourself with ${L.length} common problems for ${esc($('#dpart').selectedOptions[0].textContent.toLowerCase())}</b> (tap to open)</summary><p class="small">Not every spot or mark is a problem. If none of these fit and the tree is growing well, it's most likely healthy.</p>${probCards(L)}</details>` : ''; }
 $('#dpart').onchange = drMatch;
 function drPrompt() { const m = window.DOCTOR.months[new Date().getMonth() + 1]; const part = $('#dpart').selectedOptions[0].textContent.toLowerCase(), note = $('#dnote').value.trim();
   return `Tree Doctor (Draken Farming pecan orchard, Oliviershoek near Bergville, KwaZulu-Natal, South Africa; summer rainfall, about 1,200 m altitude). It is ${MONTHS[new Date().getMonth()]}, ${m.stage.toLowerCase()}. The photo shows ${part} of a pecan tree.${note ? ' What I noticed: ' + note + '.' : ''} Please tell me whether anything is actually wrong. It may well be healthy or normal for this stage; if so, say so plainly and don't invent a problem. If something is wrong, say what it most likely is (pest, disease, nutrient problem or something else), how sure you are and what else it could be, how serious it is, and exactly what I should do about it. If a spray is needed, name products registered for pecans in South Africa and the rate, and say what to check with my agronomist.`; }
@@ -694,7 +694,7 @@ function rateTag(j, lha, target) { const d = (lha - target) / target * 100; retu
 function rowForm(j, S, T) { const F = S.form; const opt = sel => ROWS.map(x => `<option value="${x.k}" ${x.k === sel ? 'selected' : ''}>${x.o} row ${x.r}</option>`).join('');
   const m = rowSpan(F.from, F.fh, F.to, F.th), ha = m != null ? m * j.width * 2 / 10000 : null, lha = lhaAt(j, S.sp), tl = +F.l || S.tl;
   const pv = ha == null ? '<span style="color:#b42318">The finish row must be the same as or after the start row.</span>' : ha === 0 ? 'No area.' : `${Math.round(m).toLocaleString('en-ZA')} m of row, both sides = <b>${rF1(ha)} ha</b> · ${tl} L over it = ${rateTag(j, Math.round(tl / ha), lha)} <span class="muted">(aim ${lha} L/ha)</span>`;
-  return `<div class="openiss" style="border-color:#1a73e8;background:#eef5ff"><b>${F.edit ? 'Which rows did this tank cover, and how much was sprayed?' : `Tank ${T.length + 1}: which rows did it cover?`}</b>
+  return `<div class="openiss" style="border-color:#1a73e8;background:light-dark(#eef5ff,#13233b);color:var(--ink)"><b>${F.edit ? 'Which rows did this tank cover, and how much was sprayed?' : `Tank ${T.length + 1}: which rows did it cover?`}</b>
     <div class="cols" style="margin-top:6px"><label>Started at<select data-jf="from">${opt(F.from)}</select></label><label>Finished at<select data-jf="to">${opt(F.to)}</select></label></div>
     <label>Litres sprayed from this tank<input type="number" inputmode="decimal" min="1" step="10" data-jf="l" value="${esc(F.l)}"></label>
     <div class="small muted">Normally the full tank. If spray was left in the tank (e.g. 100 L), put in only what was sprayed (e.g. 400).</div>
@@ -721,12 +721,12 @@ function jobMap(j, Tk) { if (!JMAP) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1
     const fr = r.n ? cov / (2 * r.n) : 0; if (fr >= 0.9) done++; else if (fr >= 0.2) half++;
     return pl(o, '#f0a050', 1.6) + pl(g, '#1a7f37', 2.2); }).join('');
   return `<details class="small" open style="margin-top:8px"><summary><b>Map of rows sprayed</b></summary>
-    <svg viewBox="0 0 ${M.W} ${M.H}" width="100%" role="img" aria-label="Schematic of orchards P1 and P2 with blocks 1 to 6, showing rows already sprayed in green and rows still to do in orange" style="background:#f6f8f4;border-radius:8px;margin-top:4px">
-    ${M.orch.map(o => `<polygon points="${o.d}" fill="none" stroke="#344" stroke-width="1.6"/>`).join('')}
+    <svg viewBox="0 0 ${M.W} ${M.H}" width="100%" role="img" aria-label="Schematic of orchards P1 and P2 with blocks 1 to 6, showing rows already sprayed in green and rows still to do in orange" style="background:light-dark(#f6f8f4,#1b2b2e);border-radius:8px;margin-top:4px">
+    ${M.orch.map(o => `<polygon points="${o.d}" fill="none" style="stroke:var(--ink)" stroke-width="1.6"/>`).join('')}
     ${M.blk.map(b => `<polygon points="${b.d}" fill="none" stroke="#7a8a99" stroke-width="1" stroke-dasharray="5 3"/>`).join('')}
     ${rowsSvg}
-    ${M.blk.map(b => `<text x="${b.cx.toFixed(1)}" y="${b.cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="#223" stroke="#fff" stroke-width="3" paint-order="stroke">B${esc(b.k)}</text>`).join('')}
-    ${M.orch.map(o => { const yMin = Math.min(...o.d.split(' ').map(p => +p.split(',')[1])); const xs = o.d.split(' ').filter(p => Math.abs(+p.split(',')[1] - yMin) < 0.01).map(p => +p.split(',')[0]); return `<text x="${xs[0].toFixed(1)}" y="${Math.max(11, yMin - 3).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#344" stroke="#f6f8f4" stroke-width="3" paint-order="stroke">${esc(o.k)}</text>`; }).join('')}
+    ${M.blk.map(b => `<text x="${b.cx.toFixed(1)}" y="${b.cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" style="fill:var(--ink);stroke:light-dark(#f6f8f4,#1b2b2e)" stroke-width="3" paint-order="stroke">B${esc(b.k)}</text>`).join('')}
+    ${M.orch.map(o => { const yMin = Math.min(...o.d.split(' ').map(p => +p.split(',')[1])); const xs = o.d.split(' ').filter(p => Math.abs(+p.split(',')[1] - yMin) < 0.01).map(p => +p.split(',')[0]); return `<text x="${xs[0].toFixed(1)}" y="${Math.max(11, yMin - 3).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--ink);stroke:light-dark(#f6f8f4,#1b2b2e)" stroke-width="3" paint-order="stroke">${esc(o.k)}</text>`; }).join('')}
     </svg>
     <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px"><span><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="#1a7f37" stroke-width="3.2" stroke-linecap="round"/></svg> Sprayed (${done}${half ? ` + ${half} part-done` : ''} rows)</span><span><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="#f0a050" stroke-width="2.2" stroke-linecap="round"/></svg> Still to do (${ROWS.length - done - half} rows)</span></div>
     <div class="muted">Each row has two lines, one per side. A side turns green from the tank rows you record, from the GPS while <b>Spraying</b> is on in the speedometer, or when you mark rows below.</div>
