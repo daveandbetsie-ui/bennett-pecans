@@ -1,8 +1,3 @@
--- Draken Farming App: more than one farm in the same app.
--- Paste into Supabase > SQL Editor > New query > Run. Safe to run again.
--- Each farm sees only its own entries. A farm owner can offer to share a farm with someone else,
--- and it only opens for them once they accept. Ideas for new parts of the app are shared by all farms.
--- Everyone who can sign in today becomes part of Draken Farming. Dave and Betsie become its owners.
 
 create table if not exists public.farms (
   id text primary key, name text not null, created_at timestamptz not null default now());
@@ -19,12 +14,9 @@ create table if not exists public.module_ideas (
   id uuid primary key default gen_random_uuid(), module text not null, idea text not null,
   by_name text, by_email text not null default lower(auth.jwt()->>'email'), created_at timestamptz not null default now());
 
--- Who may start a farm of their own (family). Draken owners add people from the app.
 create table if not exists public.farm_creators (email text primary key, added_by text, added_at timestamptz not null default now());
 
 insert into public.farms (id, name) values ('draken', 'Draken Farming') on conflict (id) do nothing;
--- Only the first time this runs: everyone who can sign in today joins Draken Farming.
--- (Later sign-ups don't. They join a farm when its owner invites them and they accept.)
 insert into public.farm_members (farm_id, email, role)
   select 'draken', lower(u.email), 'member' from auth.users u
   where u.email is not null and lower(u.email) not in ('kotiedt@gmail.com', 'elsadt@gmail.com')
@@ -77,7 +69,6 @@ create policy "own ideas" on public.module_ideas for insert to authenticated wit
 drop policy if exists "delete own ideas" on public.module_ideas;
 create policy "delete own ideas" on public.module_ideas for delete to authenticated using (by_email = lower(auth.jwt()->>'email'));
 
--- Anyone signed in may start a farm of their own and becomes its owner.
 create or replace function public.farm_create(p_name text) returns text
 language plpgsql security definer set search_path = public as $fn$
 declare e text := lower(auth.jwt()->>'email'); n text := left(trim(coalesce(p_name, '')), 60); fid text;
@@ -114,8 +105,6 @@ language sql stable security definer set search_path = public as $fn$
   select exists (select 1 from farm_creators where email = lower(auth.jwt()->>'email')) or is_farm_owner('draken');
 $fn$;
 
--- The owner offers the farm to someone. Nothing opens until that person accepts.
--- role 'member' = works on the farm (staff); 'guest' = family sharing.
 create or replace function public.farm_invite(p_farm text, p_email text, p_role text default 'guest') returns void
 language plpgsql security definer set search_path = public as $fn$
 declare e text := lower(trim(p_email));
@@ -144,7 +133,6 @@ begin
   where id = p_invite and status = 'pending' and is_farm_owner(farm_id);
 end $fn$;
 
--- The owner can take someone off the farm; anyone can leave a farm they don't own.
 create or replace function public.farm_remove(p_farm text, p_email text) returns void
 language plpgsql security definer set search_path = public as $fn$
 declare me text := lower(auth.jwt()->>'email'); e text := lower(trim(p_email));
@@ -161,7 +149,6 @@ revoke all on function public.my_farms(), public.is_farm_id(text), public.is_far
 grant execute on function public.my_farms(), public.is_farm_id(text), public.is_farm_owner(text), public.farm_create(text), public.farm_rename(text, text),
   public.farm_invite(text, text, text), public.farm_answer(uuid, boolean), public.farm_cancel_invite(uuid), public.farm_remove(text, text), public.farm_allow_creator(text, boolean), public.can_create_farm() to authenticated;
 
--- Every shared table gets a farm. What is already there belongs to Draken Farming.
 do $$ declare t text; p record; begin
   foreach t in array array['obs','apps','rain','notes','docs','plans','plan_items','leaf_import','leaf_recs','irr_log'] loop
     if to_regclass('public.' || t) is null then continue; end if;
@@ -175,7 +162,6 @@ do $$ declare t text; p record; begin
   end loop;
 end $$;
 
--- Rain is keyed by date, so each farm needs its own row per day.
 do $$ begin
   if to_regclass('public.rain') is not null and exists (select 1 from pg_constraint where conrelid = 'public.rain'::regclass and contype = 'p'
       and array_length(conkey, 1) = 1) then
@@ -184,7 +170,6 @@ do $$ begin
   end if;
 exception when others then raise notice 'rain key step skipped: %', sqlerrm; end $$;
 
--- Parts of the app that so far exist only for Draken Farming stay Draken-only.
 do $$ declare t text; begin
   foreach t in array array['wage_workers','wage_days','clock_staff','clock_events','wage_consents','probe_req','probe_snap','probe_log','phone_share','phone_pos','pdocs','private_members'] loop
     if to_regclass('public.' || t) is null then continue; end if;
@@ -193,7 +178,6 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- Photos and documents: new farms keep their files in a folder named after the farm. Older files belong to Draken.
 do $$ begin
   drop policy if exists "signed in files" on storage.objects;
   drop policy if exists "farm files" on storage.objects;
