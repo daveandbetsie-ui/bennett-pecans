@@ -182,3 +182,7 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
 .wface{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;background:var(--line);display:grid;place-items:center;font-weight:800;font-size:20px}
 .wph{margin-bottom:12px}
 .wview{position:fixed;inset:0;z-index:2000;background:#000a;display:grid;place-items:center;padding:16px}.wvbox{background:var(--bg);color:var(--ink);border-radius:14px;padding:16px;width:min(460px,100%);max-height:90dvh;overflow:auto}.wvbox img{width:100%;border-radius:8px;margin:8px 0;display:block}.wvbox .f{margin-bottom:8px}
+/* clock-in */
+.ckrow{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-left:6px solid var(--line);border-radius:10px;background:var(--card);padding:12px;margin:8px 0}.ckrow.isin{border-left-color:#43a047}.ckrow .btn{min-height:52px}.btn.out{background:#b3261e}
+.wdays .seen{background:var(--amber);color:#221710;border-color:var(--amber)}
+.ckw{padding:8px 0;border-top:1px solid var(--line)}.cke{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}

@@ -40,7 +40,7 @@
     <button data-v="rain">Rainfall</button>
     <button data-v="probes">Probes</button>
     <button data-v="blocks">Irrigation</button>
-    <button data-v="files">Documents</button><button data-v="wages" id="wtab" hidden>Wages</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
+    <button data-v="files">Documents</button><button data-v="clock" id="ctab" hidden>Clock in</button><button data-v="wages" id="wtab" hidden>Wages</button><button data-v="vault" id="vtab" hidden>🔒 Private</button>
   </nav>
 </header>
 <div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="out">Sign out</button></div>
@@ -204,6 +204,13 @@
   <div class="scroll"><table class="tbl" id="bt"><thead><tr><th>Block</th><th>Orchard</th><th>Area</th><th>Flow</th><th>Trees</th><th>Ukulinga</th><th>Barton</th><th>Suttex</th></tr></thead><tbody></tbody></table></div>
   <p class="small muted">Block 6 shows 0.0 m³/h on the drawing: the flow was never filled in.</p>
 </div></section>
+<section class="view" id="clock"><div class="wrap">
+  <h2>Clock in</h2><p class="small muted" id="ckday"></p>
+  <p class="small">Tap the button next to the worker's name, then take a photo of them. The time and place are saved with it.</p>
+  <p id="ckm" role="status"></p>
+  <div id="cklist"></div>
+  <input type="file" id="ckcam" accept="image/*" capture="environment" hidden>
+</div></section>
 <section class="view" id="wages"><div class="wrap">
   <h2>Wages</h2>
   <div id="wsetup" class="panel" hidden><b>One step left to switch this on</b><p class="small">The database needs its wages tables. Run the wages setup text once in Supabase, then close and reopen the app.</p><a class="btn" style="display:inline-block;text-decoration:none" href="https://supabase.com/dashboard/project/avjaktfhboedogehztux/sql/new" target="_blank" rel="noopener">Open Supabase</a></div>
@@ -214,6 +221,10 @@
     <div id="wlist"></div>
     <div class="links"><button class="btn alt" id="wcopy">Copy last week's days</button><button class="btn alt" id="wshare">Send pay list</button></div>
     <p class="small" id="wmsg" role="status"></p>
+    <h3>Clock-ins this week</h3>
+    <div id="ckweek"></div>
+    <details class="panel" id="ckstaff"><summary><b>Who may clock workers in</b></summary><p class="small muted">Type the email that person signs in to this app with. They see only the workers' names and clock-in times, not pay, phone numbers or bank cards.</p>
+      <div id="ckstl"></div><form class="f" id="ckstf"><label>Email<input name="email" type="email" autocapitalize="none" required></label><button class="btn alt">Allow</button></form><p class="small" id="ckstm" role="status"></p></details>
     <h3>Workers</h3>
     <div class="panel"><button class="btn" id="wpick">Add from my phone contacts</button>
       <p class="small muted" id="wpickn">Your contact list opens. Search for "farm", tick the workers, then tap Done.</p>

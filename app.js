@@ -121,7 +121,7 @@ function realtime() {
 addEventListener('online', () => { syncLabel(); flush(); loadAll(); });
 addEventListener('offline', syncLabel);
 setInterval(() => { if (outbox.length) flush(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && user) { loadAll(); flush(); if ($('#wages').classList.contains('on')) loadWages(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && user) { loadAll(); flush(); if ($('#wages').classList.contains('on')) { loadWages(); loadClockWeek(); } if ($('#clock').classList.contains('on')) loadClock(); flushClock(); } });
 
 /* ---------- auth ---------- */
 async function startAuth() {
@@ -134,18 +134,18 @@ function onSession(s) {
   user = s ? s.user : null;
   $('#login').hidden = !!user || (!navigator.onLine && store.get('wasIn', false));
   $('#app').hidden = !user && !(!navigator.onLine && store.get('wasIn', false));
-  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; checkVault(); if (!started) { started = true; initMap(); loadAll(); realtime(); loadPhones(); flush(); route(); loadLeafImports(); loadSapa(); } }
+  if (user) { store.set('wasIn', true); $('#who').textContent = user.email; checkVault().then(() => { if (V.member && location.hash === '#wages' && !$('#wages').classList.contains('on')) show('wages'); }); checkClock(); if (!started) { started = true; initMap(); loadAll(); realtime(); loadPhones(); flush(); route(); loadLeafImports(); loadSapa(); } }
   else if (!$('#app').hidden && !started) { started = true; initMap(); redrawAll(); route(); }
 }
 $('#lf').onsubmit = async e => { e.preventDefault(); const f = e.target; $('#lmsg').textContent = 'Signing in…';
   const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.pw.value });
   $('#lmsg').textContent = error ? (error.message.includes('Invalid') ? 'Email or password not recognised.' : error.message) : ''; };
 $('#menu').onclick = () => $('#acct').hidden = !$('#acct').hidden;
-$('#out').onclick = async () => { if (outbox.length && !confirmOnce($('#out'), 'Unsent entries will be lost. Tap again')) return; await sb.auth.signOut(); store.set('wasIn', false); location.reload(); };
+$('#out').onclick = async () => { if ((outbox.length || CK.q.length) && !confirmOnce($('#out'), 'Unsent entries will be lost. Tap again')) return; await sb.auth.signOut(); store.set('wasIn', false); location.reload(); };
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
+function show(v) { if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => map.invalidateSize(), 50); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
@@ -1064,7 +1064,7 @@ const wPeople = s => { const has = new Set(wDays(s).map(d => d.worker)); return 
 const wRate = () => { const w = rows.wage_workers.find(x => x.active !== false); return w ? +w.rate : 220; };
 const wTel = p => String(p || '').replace(/\D/g, '').replace(/^0027/, '27').replace(/^0/, '27');
 const wQueue = (t, op, row) => { WG.ver++; return queue(t, op, row); };
-function wagesShow() { if (!WG.start) WG.start = wSat(today()); drawWages(); loadWages(); loadWPhotos(); }
+function wagesShow() { if (!WG.start) WG.start = wSat(today()); drawWages(); loadWages(); loadWPhotos(); loadClockWeek(); loadStaff(); }
 /* Photos live in the private storage bucket (Dave and Betsie only): wages-face/<worker>.jpg and wages-card/<worker>.jpg */
 const WP = { face: new Map(), card: new Set(), open: null, pick: null, unl: 0, view: null };
 const wPath = (k, id) => `wages-${k}/${id}.jpg`;
@@ -1079,16 +1079,18 @@ async function loadWages() { if (!navigator.onLine || !V.member) return; const s
   if (v !== WG.ver) { setTimeout(loadWages, 1500); drawWages(); return; } // something was tapped meanwhile: fetch again
   rows.wage_workers = w.data; rows.wage_days = [...rows.wage_days.filter(x => x.day < a || x.day > b), ...d.data];
   outbox.filter(o => o.table === 'wage_workers' || o.table === 'wage_days').forEach(o => { const L = rows[o.table], i = L.findIndex(r => r.id === o.row.id); if (o.op === 'delete') { if (i >= 0) L.splice(i, 1); } else if (i >= 0) L[i] = { ...L[i], ...o.row }; else L.push({ ...o.row }); });
-  saveLocal('wage_workers'); saveLocal('wage_days'); drawWages(); }
+  saveLocal('wage_workers'); saveLocal('wage_days'); drawWages(); drawClockWeek(); }
 function wSums() { const D7 = wDays(WG.start), sum = k => D7.filter(d => !k || d.work === k).reduce((a, d) => a + +d.rate, 0), n = k => D7.filter(d => d.work === k).length; return { all: sum(), c: sum('cattle'), p: sum('pecan'), nc: n('cattle'), np: n('pecan') }; }
 function drawWages() { if (!WG.start) return; const s = WG.start, fri = wAdd(s, 6);
   $('#wsetup').hidden = !WG.setup; $('#wbody').hidden = !WG.ok;
   if (!WG.ok) return;
   $('#wwk').textContent = `Sat ${wFmt(s)} – Fri ${wFmt(fri)}`; $('#wpay').textContent = `Owed on Friday ${wFmt(fri, { day: 'numeric', month: 'long', year: 'numeric' })}`;
-  const S = wSums(); $('#wtot').textContent = wR(S.all); $('#wsplit').textContent = `Cattle ${wR(S.c)} (${S.nc} days) · Pecans ${wR(S.p)} (${S.np} days)`;
+  const S = wSums(); $('#wtot').textContent = wR(S.all); $('#wsplit').textContent = `Cattle ${wR(S.c)} (${S.nc} day${S.nc === 1 ? '' : 's'}) · Pecans ${wR(S.p)} (${S.np} day${S.np === 1 ? '' : 's'})`;
+  const un = wPeople(s).reduce((a, w) => a + [0, 1, 2, 3, 4, 5, 6].filter(i => { const d = wAdd(s, i); return WCK.on.has(w.id + d) && !rows.wage_days.some(x => x.id === `${w.id}_${d}`); }).length, 0);
+  if (un) $('#wsplit').innerHTML += `<p class="warn">${un} clocked-in day${un === 1 ? '' : 's'} marked "?" not counted yet. Tap to choose cattle or pecans.</p>`;
   const by = new Map(wDays(s).map(d => [d.worker + d.day, d])), P = wPeople(s), dd = [0, 1, 2, 3, 4, 5, 6].map(i => wAdd(s, i));
   $('#wlist').innerHTML = P.length ? P.map(w => { const mine = dd.map(d => by.get(w.id + d)).filter(Boolean);
-    return `<div class="wcard"><div class="wtop"><b>${esc(w.name)}</b><span>${mine.length} day${mine.length === 1 ? '' : 's'} · <b>${wR(mine.reduce((a, d) => a + +d.rate, 0))}</b></span></div><div class="wdays">${dd.map(d => { const r = by.get(w.id + d), k = r ? r.work : ''; return `<button class="${k}" data-ww="${esc(w.id)}" data-wd="${d}" aria-label="${esc(w.name)}, ${wFmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${k || 'not working'}"><small>${wFmt(d, { weekday: 'short' }).slice(0, 3)}</small>${k ? k[0].toUpperCase() : '–'}</button>`; }).join('')}</div></div>`; }).join('') : '<p class="muted">No workers yet. Add them below.</p>';
+    return `<div class="wcard"><div class="wtop"><b>${esc(w.name)}</b><span>${mine.length} day${mine.length === 1 ? '' : 's'} · <b>${wR(mine.reduce((a, d) => a + +d.rate, 0))}</b></span></div><div class="wdays">${dd.map(d => { const r = by.get(w.id + d), k = r ? r.work : '', ck = !k && WCK.on.has(w.id + d); return `<button class="${k || (ck ? 'seen' : '')}" data-ww="${esc(w.id)}" data-wd="${d}" aria-label="${esc(w.name)}, ${wFmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${k || (ck ? 'clocked in, not marked yet' : 'not working')}"><small>${wFmt(d, { weekday: 'short' }).slice(0, 3)}</small>${k ? k[0].toUpperCase() : ck ? '?' : '–'}</button>`; }).join('')}</div></div>`; }).join('') : '<p class="muted">No workers yet. Add them below.</p>';
   const A = rows.wage_workers.filter(w => w.active !== false).sort((a, b) => a.name.localeCompare(b.name));
   $('#wwork').innerHTML = A.map(w => { const f = WP.face.get(w.id), has = WP.card.has(w.id), row = (k, t) => `<div class="wph"><b>${t}</b><div class="links"><button class="btn alt sm" data-wp="cam" data-k="${k}">Take photo</button><button class="btn alt sm" data-wp="gal" data-k="${k}">From gallery</button>${(k === 'face' ? f : has) ? `${k === 'card' ? '<button class="btn sm" data-wp="see" data-k="card">🔒 View</button>' : ''}<button class="btn alt sm" data-wp="del" data-k="${k}">Delete</button>` : ''}</div></div>`;
     return `<div class="wrk" data-wid="${esc(w.id)}"><div class="doc">${f ? `<img class="wface" src="${esc(f)}" alt="Photo of ${esc(w.name)}">` : `<span class="wface">${esc(w.name.slice(0, 1).toUpperCase())}</span>`}<div style="flex:1"><b>${esc(w.name)}</b><div class="small">${w.phone ? `<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a>` : '<span class="muted">No number</span>'}${has ? ' · bank card saved' : ''}</div></div><button class="btn alt sm" data-wp="open" aria-expanded="${WP.open === w.id}">Photos</button></div>${WP.open === w.id ? `<div class="panel">${row('face', 'Photo of the person')}${row('card', 'Bank card')}<p class="small muted">Front of the card only. Never photograph the back, because of the 3-digit code.</p><button class="btn alt sm" data-wx="${esc(w.id)}">Remove worker</button></div>` : ''}</div>`; }).join('');
@@ -1098,7 +1100,7 @@ function wSet(worker, day, work) { const id = `${worker}_${day}`, w = rows.wage_
   if (!work) { if (old) wQueue('wage_days', 'delete', { id }); } else wQueue('wage_days', 'insert', { id, worker, day, work, rate: old ? +old.rate : +w.rate }); }
 $('#wlist').addEventListener('click', e => { const b = e.target.closest('[data-ww]'); if (!b) return; const { ww, wd } = b.dataset, r = rows.wage_days.find(d => d.id === `${ww}_${wd}`);
   wSet(ww, wd, !r ? 'cattle' : r.work === 'cattle' ? 'pecan' : ''); const n = $(`#wlist [data-ww="${CSS.escape(ww)}"][data-wd="${wd}"]`); if (n) n.focus({ preventScroll: true }); });
-const wGo = n => { WG.start = wAdd(WG.start, n); $('#wmsg').textContent = ''; drawWages(); loadWages(); };
+const wGo = n => { WG.start = wAdd(WG.start, n); $('#wmsg').textContent = ''; drawWages(); loadWages(); loadClockWeek(); };
 $('#wprev').onclick = () => wGo(-7); $('#wnext').onclick = () => wGo(7);
 $('#wcopy').onclick = () => { const s = WG.start, act = new Set(rows.wage_workers.filter(w => w.active !== false).map(w => w.id)), have = new Set(wDays(s).map(d => d.id)); let n = 0;
   wDays(wAdd(s, -7)).forEach(d => { const day = wAdd(d.day, 7); if (act.has(d.worker) && !have.has(`${d.worker}_${day}`)) { wSet(d.worker, day, d.work); n++; } });
@@ -1149,6 +1151,63 @@ $('#wvpin').onsubmit = async e => { e.preventDefault(); const f = e.target, c = 
   store.set(vKey(), c); $('#wvm').textContent = `Wrong PIN. ${5 - c.bad} tries left.`; };
 $('#wvx').onclick = wClose;
 document.addEventListener('visibilitychange', () => { if (document.hidden) { WP.unl = 0; if (!$('#wvimg').hidden) wClose(); } });
+
+/* ---------- photo clock-in (clock.sql) ---------- */
+// CK: the clock-in page, for whoever Dave or Betsie allows. Works without signal: entries wait on the phone.
+const CK = { can: false, list: store.get('ck_list', []), q: store.get('ck_q', []), pick: null, busy: false };
+const ckSave = () => store.set('ck_q', CK.q);
+const ckT = at => new Date(at).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', hour12: false });
+const ckDay = at => wIso(new Date(at));
+async function checkClock() { if (!user) return; const key = 'ck_can_' + user.email.toLowerCase(); let ok = store.get(key, false);
+  if (navigator.onLine) { try { const { data, error } = await sb.rpc('can_clock'); if (!error) { ok = data === true; store.set(key, ok); } else if (/PGRST202|schema cache/.test((error.code || '') + error.message)) ok = false; } catch (e) { } }
+  CK.can = ok; $('#ctab').hidden = !ok; if (!ok) { CK.list = []; store.set('ck_list', []); if ($('#clock').classList.contains('on')) show('map'); } else if (location.hash === '#clock' && !$('#clock').classList.contains('on')) show('clock'); flushClock(); }
+async function loadClock() { if (!CK.can || !navigator.onLine) return; const f = new Date(); f.setHours(0, 0, 0, 0);
+  const { data, error } = await sb.rpc('clock_list', { p_from: f.toISOString() }).then(r => r, e => ({ error: e })); if (error) return; CK.list = data || []; store.set('ck_list', CK.list); drawClock(); }
+const ckEv = w => { const m = new Map((w.ev || []).filter(e => ckDay(e.at) === today()).map(e => [e.id, e])); CK.q.filter(q => q.worker === w.id && ckDay(q.at) === today()).forEach(q => m.set(q.id, { ...q, wait: true })); return [...m.values()].sort((a, b) => new Date(a.at) - new Date(b.at)); };
+function drawClock() { $('#ckday').textContent = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  $('#cklist').innerHTML = CK.list.length ? CK.list.map(w => { const ev = ckEv(w), last = ev[ev.length - 1], isIn = last && last.kind === 'in';
+    return `<div class="ckrow ${isIn ? 'isin' : ''}"><div style="flex:1"><b>${esc(w.name)}</b><div class="small">${ev.length ? ev.map(e => `${e.kind === 'in' ? 'In' : 'Out'} ${ckT(e.at)}${e.wait ? ' (waiting for signal)' : ''}`).join(' · ') : '<span class="muted">Not clocked in today</span>'}</div></div><button class="btn ${isIn ? 'out' : last ? 'alt' : 'go'}" data-ck="${esc(w.id)}" data-kind="${isIn ? 'out' : 'in'}">${isIn ? 'Clock out' : last ? 'In again' : 'Clock in'}</button></div>`; }).join('') : '<p class="muted">No workers on the list yet. Dave or Betsie adds them under Wages.</p>'; }
+$('#cklist').addEventListener('click', e => { const b = e.target.closest('[data-ck]'); if (!b) return; CK.pick = { worker: b.dataset.ck, kind: b.dataset.kind, name: (CK.list.find(w => w.id === b.dataset.ck) || {}).name };
+  CK.pos = new Promise(res => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }) : res(null));
+  const i = $('#ckcam'); i.value = ''; i.click(); });
+$('#ckcam').onchange = async e => { const file = e.target.files[0], p = CK.pick, m = $('#ckm'); if (!file || !p || CK.busy) return; CK.busy = true; const at = new Date().toISOString(), id = uuid(); m.className = ''; m.textContent = `Saving ${p.name}…`;
+  try { const [blob, pos] = await Promise.all([shrink(file), CK.pos]); if (blob.type !== 'image/jpeg') { m.textContent = 'That photo could not be read. Please take it again.'; return; }
+    await idb.put('clock:' + id, blob);
+    CK.q.push({ id, worker: p.worker, kind: p.kind, at, lat: pos ? pos.latitude : null, lon: pos ? pos.longitude : null, acc: pos ? pos.accuracy : null }); ckSave();
+    m.className = 'ok'; m.textContent = `✓ ${p.name} clocked ${p.kind} at ${ckT(at)}.${pos ? '' : ' The place was not saved: turn on location for this app.'}`; drawClock(); flushClock();
+  } catch (x) { m.className = 'warn'; m.textContent = 'Not saved. Please take the photo again.'; } finally { CK.busy = false; } };
+let ckFl = false;
+async function flushClock() { if (ckFl || !CK.q.length || !navigator.onLine || !user) return; ckFl = true;
+  try { while (CK.q.length) { const q = CK.q[0], blob = await idb.get('clock:' + q.id), path = blob ? `${ckDay(q.at)}/${q.id}.jpg` : null;
+    if (blob) { const { error } = await sb.storage.from('clock').upload(path, blob, { contentType: 'image/jpeg' }); if (error && !/exists|duplicate/i.test(error.message + (error.error || ''))) throw error; }
+    const { error } = await sb.rpc('clock_add', { p_id: q.id, p_worker: q.worker, p_kind: q.kind, p_at: q.at, p_lat: q.lat, p_lon: q.lon, p_acc: q.acc, p_path: path }); if (error) throw error;
+    const w = CK.list.find(x => x.id === q.worker); if (w) { (w.ev = w.ev || []).push({ id: q.id, kind: q.kind, at: q.at }); store.set('ck_list', CK.list); }
+    CK.q.shift(); ckSave(); await idb.del('clock:' + q.id); }
+  } catch (e) { console.warn('clock-in waiting', e); }
+  ckFl = false; drawClock(); if ($('#wages').classList.contains('on')) loadClockWeek(); }
+addEventListener('online', flushClock); setInterval(flushClock, 30000);
+/* What Dave and Betsie see under Wages */
+const WCK = { ev: [], on: new Set(), setup: false };
+async function loadClockWeek() { if (!V.member || !navigator.onLine) return; const s = WG.start, a = new Date(s + 'T00:00'), b = new Date(wAdd(s, 7) + 'T00:00');
+  const { data, error } = await sb.from('clock_events').select('*').gte('at', a.toISOString()).lt('at', b.toISOString()).order('at').then(r => r, e => ({ error: e })); if (s !== WG.start) return;
+  WCK.setup = !!error && /PGRST205|schema cache|does not exist|42P01/.test((error.code || '') + ' ' + error.message); if (error && !WCK.setup) return;
+  WCK.ev = data || []; WCK.on = new Set(WCK.ev.filter(e => e.kind === 'in').map(e => e.worker + ckDay(e.at))); drawWages(); drawClockWeek(); }
+function drawClockWeek() { const el = $('#ckweek'); $('#ckstaff').hidden = WCK.setup;
+  if (WCK.setup) { el.innerHTML = '<div class="panel"><b>Photo clock-in is not switched on yet</b><p class="small">Run the clock-in setup text once in Supabase, then close and reopen the app.</p><a class="btn" style="display:inline-block;text-decoration:none" href="https://supabase.com/dashboard/project/avjaktfhboedogehztux/sql/new" target="_blank" rel="noopener">Open Supabase</a></div>'; return; }
+  const nm = id => (rows.wage_workers.find(w => w.id === id) || { name: 'Unknown' }).name, open = new Set($$('#ckweek details[open]').map(d => d.dataset.d)), days = [...new Set(WCK.ev.map(e => ckDay(e.at)))].sort().reverse();
+  const far = e => e.lat == null ? 'no location' : dist(e.lat, e.lon, -28.6332, 29.0027) <= 5000 ? 'on the farm' : 'away from the farm';
+  el.innerHTML = days.length ? days.map((d, i) => { const E = WCK.ev.filter(e => ckDay(e.at) === d), W = [...new Set(E.map(e => e.worker))].sort((a, b) => nm(a).localeCompare(nm(b)));
+    return `<details class="panel" data-d="${d}" ${open.has(d) || (!open.size && !i) ? 'open' : ''}><summary><b>${wFmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}</b> · ${W.length} worker${W.length === 1 ? '' : 's'}</summary>${W.map(w => `<div class="ckw"><b>${esc(nm(w))}</b>${E.filter(e => e.worker === w).map(e => `<div class="cke"><span>${e.kind === 'in' ? 'In' : 'Out'} <b>${ckT(e.at)}</b> <span class="small ${far(e) === 'on the farm' ? 'muted' : 'warn'}">${far(e)}</span>${new Date(e.received_at) - new Date(e.at) > 15 * 60e3 ? ` <span class="small muted">sent ${ckT(e.received_at)}</span>` : ''}</span><span>${e.path ? `<button class="btn alt sm" data-cp="${esc(e.id)}">Photo</button> ` : ''}<button class="x" data-cx="${esc(e.id)}" aria-label="Delete this clock-in">×</button></span></div>`).join('')}</div>`).join('')}</details>`; }).join('') : '<p class="muted small">No clock-ins this week.</p>'; }
+$('#ckweek').addEventListener('click', async e => { const p = e.target.closest('[data-cp]'), x = e.target.closest('[data-cx]'); const ev = WCK.ev.find(q => q.id === (p ? p.dataset.cp : x ? x.dataset.cx : '')); if (!ev) return;
+  if (p) { const w = rows.wage_workers.find(q => q.id === ev.worker); WP.view = null; $('#wvt').textContent = `${w ? w.name : ''}, ${ev.kind} ${ckT(ev.at)}`; $('#wvpin').hidden = true; $('#wvimg').hidden = true; $('#wvm').textContent = 'Opening…'; $('#wview').hidden = false; WP.view = ev.id;
+    const { data, error } = await sb.storage.from('clock').createSignedUrl(ev.path, 60).then(r => r, q => ({ error: q })); if (WP.view !== ev.id) return; if (error || !data) { $('#wvm').textContent = 'Could not open the photo. Check your signal.'; return; }
+    $('#wvm').textContent = ''; $('#wvimg').src = data.signedUrl; $('#wvimg').alt = 'Clock-in photo'; $('#wvimg').hidden = false; return; }
+  if (!confirmOnce(x, '?')) return; if (ev.path) await sb.storage.from('clock').remove([ev.path]).catch(() => { }); await sb.from('clock_events').delete().eq('id', ev.id); loadClockWeek(); });
+async function loadStaff() { if (!V.member || !navigator.onLine) return; const { data, error } = await sb.from('clock_staff').select('*').order('email').then(r => r, e => ({ error: e })); if (error) return;
+  $('#ckstl').innerHTML = data.map(r => `<div class="cke"><span>${esc(r.email)}</span><button class="btn alt sm" data-sx="${esc(r.email)}">Remove</button></div>`).join(''); }
+$('#ckstl').addEventListener('click', async e => { const b = e.target.closest('[data-sx]'); if (!b || !confirmOnce(b, 'Tap again')) return; const { error } = await sb.from('clock_staff').delete().eq('email', b.dataset.sx); $('#ckstm').textContent = error ? 'Not removed. Check your signal.' : 'Removed.'; loadStaff(); });
+$('#ckstf').onsubmit = async e => { e.preventDefault(); const f = e.target, em = f.email.value.trim().toLowerCase(); const { error } = await sb.from('clock_staff').insert({ email: em }).then(r => r, x => ({ error: x }));
+  $('#ckstm').textContent = !error ? `${em} can clock workers in. They must close and reopen the app.` : error.code === '23505' ? 'That person is already allowed.' : 'Not saved. Check your signal.'; if (!error) f.reset(); loadStaff(); };
 
 /* ---------- redraw ---------- */
 function redraw(t) { if (t === 'wage_workers' || t === 'wage_days') { drawWages(); return; } if (t === 'obs') { drawObs(); drawIssues(); panel(); } else if (t === 'apps') { drawFeed(); panel(); } else if (t === 'rain') drawRain(); else if (t === 'notes') panel(); else if (t === 'docs') drawDocs(); else if (t === 'plans' || t === 'plan_items') { drawPlans(); fillPick(); } if (t === 'apps') drawJobs(); }
