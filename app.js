@@ -205,15 +205,16 @@ $('#khere').onclick = async () => { if (!KD.blob) return; const box = $('#kans')
   if (!navigator.onLine) { box.innerHTML = '<p class="small">No signal. Try again when you have signal.</p>'; return; }
   const stop = busyStart(box, btn);
   const note = $('#knote').value.trim();
-  const prompt = `Cattle Doctor (beef cattle on a farm at Oliviershoek near Bergville, KwaZulu-Natal, South Africa; summer rainfall, ticks common; tick-borne diseases such as redwater, gallsickness and heartwater occur). It is ${MONTHS[new Date().getMonth()]}. The photo shows one of our cattle.${note ? ' What we noticed: ' + note + '.' : ''} Tell me whether anything is actually wrong; if the animal looks healthy, say so plainly. If something is wrong, give the most likely problem, how sure you are, what else it could be, how urgent it is, and what to do. Our medicine kit: Maxitet LA and Maxitet 10% (oxytetracycline, 1 ml per 10 kg), Rednil (diminazene, 1 ml per 20 kg, max 57 ml), Duplocillin, steroid-free eye ointment or tetracycline eye powder, anti-inflammatory from the vet, vitamin B-complex, tick pour-on, wound spray. Say which of these fits and when to call the vet. If it could be foot-and-mouth, lumpy skin or anthrax, say to call the state vet and not move animals.`;
+  const sp = SPECIES[SP], cat = SP === 'cattle';
+  const prompt = `Farm Doctor, livestock: ${sp[1].toLowerCase()} on a farm at Oliviershoek near Bergville, KwaZulu-Natal, South Africa (summer rainfall, ticks common; tick-borne diseases occur). It is ${MONTHS[new Date().getMonth()]}. The photo shows one of our ${sp[1].toLowerCase()}.${note ? ' What we noticed: ' + note + '.' : ''} Tell me whether anything is actually wrong; if the animal looks healthy, say so plainly. If something is wrong, give the most likely problem, how sure you are, what else it could be, how urgent it is, and what to do.` + (cat ? ` Our medicine kit: Maxitet LA and Maxitet 10% (oxytetracycline, 1 ml per 10 kg), Rednil (diminazene, 1 ml per 20 kg, max 57 ml), Duplocillin, steroid-free eye ointment or tetracycline eye powder, anti-inflammatory from the vet, vitamin B-complex, tick pour-on, wound spray. Say which of these fits and when to call the vet.` : ` Only suggest medicines registered in South Africa for ${sp[1].toLowerCase()}; many cattle products are not safe for other animals. Say when to call the vet.`) + ' If it could be a notifiable disease (such as foot-and-mouth, African swine fever, lumpy skin, anthrax or equine diseases like African horse sickness), say to call the state vet and not move animals.';
   try { const img = await b64blob(KD.blob); const { data: id, error } = await sb.rpc('doctor_ask', { p_farm: FARM.cur, p_img: img, p_part: 'cattle', p_prompt: prompt });
     if (error) throw new Error(error.message.replace(/^.*?:\s*/, ''));
     const t0 = Date.now(); let r; while (Date.now() - t0 < 150000) { await new Promise(z => setTimeout(z, 3000)); const q = await sb.rpc('doctor_result', { p_id: id }); r = q.data; if (r && r.status !== 'pending') break; }
     if (!r || r.status === 'pending') throw new Error('No answer yet. Try again in a minute.'); if (r.status === 'error') throw new Error(r.answer || 'Something went wrong.');
-    stop(); KD.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Cattle Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from a photo: check with your vet before treating, especially if the animal is very sick.</div></div>`; $('#kuse').hidden = false;
+    stop(); KD.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Farm Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from a photo: check with your vet before treating, especially if the animal is very sick.</div></div>`; $('#kuse').hidden = false;
   } catch (e) { stop(); box.innerHTML = `<p class="small" style="color:#b42318">${esc(e.message)}</p>`; } };
 $('#kuse').onclick = async () => { cInit(); if (KD.blob) { const k = 'local:' + uuid(); await idb.put(k, KD.blob); urlCache.set('photos' + k, URL.createObjectURL(KD.blob)); cPhotos.push(k); $('#cphprev').innerHTML = cPhotos.map(x => `<img src="${urlCache.get('photos' + x)}" alt="Photo">`).join(''); }
-  CF.signs.value = $('#knote').value.trim(); if (KD.answer) CF.note.value = 'Cattle Doctor: ' + KD.answer.replace(/\s+/g, ' ').slice(0, 300);
+  CF.signs.value = $('#knote').value.trim(); if (KD.answer) CF.note.value = 'Farm Doctor: ' + KD.answer.replace(/\s+/g, ' ').slice(0, 300);
   KD.blob = null; $('#kprev').innerHTML = ''; $('#kask').hidden = true; $('#knote').value = ''; CF.tag.focus(); CF.scrollIntoView({ behavior: 'smooth' }); };
 /* field log trends */
 function drawOTrend() { const el = $('#otrend'); if (!el) return; const L = rows.obs || []; if (!L.length) { el.innerHTML = '<p class="small muted">Trends show once problems are logged.</p>'; return; }
@@ -261,7 +262,7 @@ $('#dhere').onclick = async () => { if (!DR.blob) return; const box = $('#dans')
     while (Date.now() - t0 < 150000) { await new Promise(z => setTimeout(z, 3000)); const q = await sb.rpc('doctor_result', { p_id: id }); r = q.data; if (r && r.status !== 'pending') break; }
     if (!r || r.status === 'pending') throw new Error('No answer yet. Try again in a minute.');
     if (r.status === 'error') throw new Error(r.answer || 'Something went wrong.');
-    stop(); DR.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Tree Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from the photo: check with Shortlands or your vet before spraying or treating.</div></div>`;
+    stop(); DR.answer = r.answer; box.innerHTML = `<div class="prob" style="border-color:#00727a"><b>Farm Doctor says</b><div class="small" style="margin-top:4px">${mdLite(r.answer)}</div><div class="small muted" style="margin-top:6px">AI diagnosis from the photo: check with Shortlands or your vet before spraying or treating.</div></div>`;
   } catch (e) { stop(); box.innerHTML = `<p class="small" style="color:#b42318">${esc(e.message)}</p>`; } };
 $('#dclaude').onclick = async () => { if (!DR.blob) return; const text = drPrompt(), file = new File([DR.blob], 'tree-doctor.jpg', { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text, title: 'Tree Doctor' }); $('#dmsg').textContent = 'In the share list, pick the Claude app. The question goes with the photo. If it doesn\'t appear in the message box, paste it (it\'s also copied).'; try { await navigator.clipboard.writeText(text); } catch (_) {} return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -272,6 +273,22 @@ $('#dlog').onclick = async () => { if (!DR.blob) return; const k = 'local:' + uu
   DR.blob = null; $('#dprev').innerHTML = ''; $('#dask').hidden = true; $('#dnote').value = ''; show('obs'); toast('Photo added. Pick the tree or row, then Save.'); };
 drawDoctor();
 
+
+
+/* ---------- Farm Doctor: pecan trees or livestock (cattle, horses, sheep, goats, pigs) ---------- */
+const SPECIES = { cattle: ['🐄', 'Cattle', 'cattle'], horses: ['🐴', 'Horses', 'horse'], sheep: ['🐑', 'Sheep', 'sheep'], goats: ['🐐', 'Goats', 'goat'], pigs: ['🐖', 'Pigs', 'pig'] };
+let SP = store.get('species', 'cattle'); if (!SPECIES[SP]) SP = 'cattle';
+function setSpecies(k) { SP = SPECIES[k] ? k : 'cattle'; store.set('species', SP); const [ic, nm] = SPECIES[SP];
+  document.body.classList.toggle('notcattle', SP !== 'cattle'); $('#lvsub').textContent = `${ic} Livestock · ${nm}`;
+  $('#kph').textContent = `Something wrong with ${SP === 'cattle' ? 'an animal' : 'a ' + SPECIES[SP][2]}? Take a photo`;
+  $('#lvnote').textContent = SP === 'cattle' ? '' : `Treatment records and the medicine guide are set up for cattle so far. For ${nm.toLowerCase()} you can already get a photo diagnosis; post ideas below for what the ${nm.toLowerCase()} page should keep track of.`; }
+const goPanel = id => setTimeout(() => { const el = $(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+function openTreeDoc() { show('doctor'); goPanel('#dpanel'); }
+function openLiveDoc(k) { setSpecies(k); show('cattle'); goPanel('#kpanel'); }
+function speciesChooser() { sheet('Which animals?', Object.entries(SPECIES).map(([k, v]) => [v[0], v[1], () => openLiveDoc(k)]), true); }
+function doctorChooser() { sheet('Farm Doctor', [['🌳', 'Pecan nut trees', openTreeDoc], ['🐄', 'Livestock (cattle, horses, sheep, goats, pigs)', speciesChooser]], true); }
+document.addEventListener('click', e => { if (e.target.closest('[data-fdchange]')) doctorChooser(); });
+setSpecies(SP);
 
 /* ---------- bottom navigation (owners see everything; foremen see the day-to-day pages) ---------- */
 const isOwner = () => FARM.ok ? myRole(FARM.cur) === 'owner' : !!V.member;
@@ -287,7 +304,7 @@ $('#bsx').onclick = sheetClose; $('#bsheet').addEventListener('click', e => { if
 function moreItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = [];
   L.push(['📝', 'Field log', () => show('obs')]);
   if (dk) L.push(['🗺️', 'Map', () => show('map')]);
-  L.push(['🌳', 'Tree Doctor', () => show('doctor')], ['🐄', 'Cattle Doctor', () => show('cattle')], ['💧', 'Sprays & fert.', () => show('feed')], ['🌧️', 'Rainfall', () => show('rain')]);
+  L.push(['🩺', 'Farm Doctor', doctorChooser], ['💧', 'Sprays & fert.', () => show('feed')], ['🌧️', 'Rainfall', () => show('rain')]);
   if (dk) L.push(['📡', 'Probes', () => show('probes')], ['🚿', 'Irrigation', () => show('blocks')]);
   if (dk && CK.can) L.push(['⏱️', 'Clock in', () => show('clock')]);
   if (dk && own) L.push(['🍃', 'Leaf sap', () => show('leaf')], ['🟫', 'Soil', () => show('soil')]);
@@ -296,10 +313,9 @@ function moreItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = []
   L.push(['🏡', 'Farms & sharing', () => show('farms')], ['👤', 'Account / sign out', () => { $('#acct').hidden = false; scrollTo(0, 0); }]);
   return L; }
 function addItems() { const dk = FARM.cur === 'draken', L = [];
-  L.push(['📷', 'Photo of a tree problem: diagnose it', () => { show('doctor'); setTimeout(() => $('#dcam').click(), 150); }]);
+  L.push(['🩺', 'Farm Doctor: diagnose a tree or an animal from a photo', doctorChooser]);
   L.push(['📝', 'Log a tree problem', () => { show('obs'); setTimeout(() => $('#of').scrollIntoView({ behavior: 'smooth' }), 100); }]);
-  L.push(['🐄', 'Treat an animal', () => { show('cattle'); setTimeout(() => $('#ctf').scrollIntoView({ behavior: 'smooth' }), 150); }]);
-  L.push(['📸', 'Photo of a sick animal: diagnose it', () => { show('cattle'); setTimeout(() => $('#kcam').click(), 150); }]);
+  L.push(['🐄', 'Treat a cow (treatment record)', () => { setSpecies('cattle'); show('cattle'); setTimeout(() => $('#ctf').scrollIntoView({ behavior: 'smooth' }), 150); }]);
   if (dk) L.push(['🚜', 'Spray tank done', () => { show('feed'); setTimeout(() => ($('#jobs') || $('#af')).scrollIntoView({ behavior: 'smooth' }), 150); }]);
   L.push(['💧', 'Log a spray or fertiliser', () => { show('feed'); setTimeout(() => $('#af').scrollIntoView({ behavior: 'smooth' }), 150); }]);
   L.push(['🌧️', 'Record rain', () => show('rain')]);
@@ -307,7 +323,7 @@ function addItems() { const dk = FARM.cur === 'draken', L = [];
   return L; }
 $('#bnav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (!b) return; const n = b.dataset.nav;
   if (n === 'more') sheet('Everything', moreItems()); else if (n === 'add') sheet('What do you want to add?', addItems(), true);
-  else if (n === 'map') show(b.dataset.go || 'map'); else if (n === 'doctor') show($('#cattle').classList.contains('on') ? 'cattle' : 'doctor'); else show(n); });
+  else if (n === 'map') show(b.dataset.go || 'map'); else if (n === 'doctor') doctorChooser(); else show(n); });
 document.addEventListener('click', e => { const b = e.target.closest('.dsw [data-v2]'); if (b) show(b.dataset.v2); });
 addEventListener('resize', navUI); setTimeout(() => { navUI(); navMark(($('.view.on') || {}).id || 'map'); }, 50);
 

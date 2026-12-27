@@ -241,3 +241,8 @@ body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .busy{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;background:var(--bg)}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.5s}}
+
+.dhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 4px}
+body.notcattle .cattle-only{display:none!important}
+body:not(.notcattle) .cattle-hide{display:none}
+#bnav button span:last-child{white-space:nowrap}

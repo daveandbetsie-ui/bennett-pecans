@@ -54,10 +54,9 @@
 
 <section class="view" id="farms"><div class="wrap" id="farmsp"></div></section>
 <section class="view" id="cattle"><div class="wrap">
-  <div class="dsw"><button data-v2="doctor" aria-pressed="false">🌳 Trees</button><button data-v2="cattle" aria-pressed="true">🐄 Cattle</button></div>
-  <h2>🐄 Cattle Doctor</h2>
-  <div class="panel" id="cdue" hidden></div>
-  <div class="panel f"><h3 style="margin-top:0">Something wrong with an animal? Take a photo</h3>
+  <div class="dhead"><div><h2 style="margin:0">🩺 Farm Doctor</h2><div class="small" id="lvsub">🐄 Livestock · Cattle</div></div><button class="btn alt sm" data-fdchange>Change</button></div>
+  <div class="panel cattle-only" id="cdue" hidden></div>
+  <div class="panel f" id="kpanel"><h3 style="margin-top:0" id="kph">Something wrong with an animal? Take a photo</h3>
     <p class="small muted">An eye, nose, foot, skin, dung or the whole animal. Get a diagnosis and what to do.</p>
     <div class="cols"><label class="ph">📷 Take a photo<input type="file" id="kcam" accept="image/*" capture="environment"></label><label class="ph">🖼️ From gallery<input type="file" id="kgal" accept="image/*"></label></div>
     <div id="kprev" class="phs"></div>
@@ -65,9 +64,9 @@
       <label>What did you notice? (optional)<input id="knote" placeholder="e.g. limping on back left leg since yesterday, off feed"></label>
       <button class="btn" id="khere" type="button" style="margin-top:6px">🩺 Diagnose this photo</button>
       <div id="kans"></div>
-      <button class="btn alt" id="kuse" type="button" style="margin-top:6px" hidden>Record a treatment for this animal</button>
+      <button class="btn alt cattle-only" id="kuse" type="button" style="margin-top:6px" hidden>Record a treatment for this animal</button>
     </div></div>
-  <div class="panel"><h3 style="margin-top:0">Treat an animal</h3>
+  <div class="panel cattle-only"><h3 style="margin-top:0">Treat an animal</h3>
   <form class="f" id="ctf">
     <div class="cols"><label>Date<input type="date" name="date" required></label><label>Brand / owner<select name="owner"></select></label></div>
     <div class="cols"><label>Ear tag / number<input name="tag" required autocapitalize="characters" placeholder="e.g. 0142"></label><label>Weight (kg, approx.)<input type="number" inputmode="decimal" name="weight" min="10" max="1500" placeholder="e.g. 450"></label></div>
@@ -86,24 +85,23 @@
     <button class="btn">Save treatment</button><p class="small" id="cmsg" role="status"></p>
   </form>
   <div id="cfu" hidden></div></div>
-  <div class="panel" id="cwd" hidden></div>
-  <div class="panel"><h3 style="margin-top:0">Treatment records</h3>
+  <div class="panel cattle-only" id="cwd" hidden></div>
+  <div class="panel cattle-only"><h3 style="margin-top:0">Treatment records</h3>
     <div class="cols"><label>Find an animal<input id="cq" placeholder="ear tag"></label><label>Brand<select id="cqo"><option value="">All</option></select></label></div>
     <div id="clist"></div></div>
-  <div class="panel"><h3 style="margin-top:0">Trends</h3><div id="ctrend"></div></div>
-  <div class="panel"><h3 style="margin-top:0">What to look for</h3><ul class="small" id="cwatch"></ul><div id="cconds"></div>
+  <div class="panel cattle-only"><h3 style="margin-top:0">Trends</h3><div id="ctrend"></div></div>
+  <div class="panel cattle-only"><h3 style="margin-top:0">What to look for</h3><ul class="small" id="cwatch"></ul><div id="cconds"></div>
     <p class="small muted">General guide. Follow the product label and your vet's advice; doses here are the label rates for your medicine kit.</p></div>
-  <div class="panel"><h3 style="margin-top:0">Ideas for the cattle page</h3><p class="small muted">Shared by every farm in the app; ideas only, never a farm's records.</p><div id="cidea"></div></div>
+  <div class="panel"><p class="small muted cattle-hide" id="lvnote" style="margin:0 0 8px"></p><h3 style="margin-top:0">Ideas for the livestock pages</h3><p class="small muted">Shared by every farm in the app; ideas only, never a farm's records.</p><div id="cidea"></div></div>
 </div></section>
 <div id="flock" class="login" hidden><div class="lbox"><h1 id="flockh">Farm locked</h1><p class="muted">This farm is locked on this phone.</p>
   <button class="btn" id="flockbio">Unlock with fingerprint / face</button>
   <form id="flockpw" class="f" style="margin-top:10px"><label>Or your account password<input type="password" name="pw" autocomplete="current-password"></label><button class="btn alt">Unlock</button></form>
   <p class="small" id="flockmsg" role="status"></p><button class="btn alt" id="flockback" style="margin-top:8px">Choose another farm</button></div></div>
 <section class="view" id="doctor"><div class="wrap">
-  <div class="dsw"><button data-v2="doctor" aria-pressed="true">🌳 Trees</button><button data-v2="cattle" aria-pressed="false">🐄 Cattle</button></div>
-  <h2>🩺 Tree Doctor</h2>
+  <div class="dhead"><div><h2 style="margin:0">🩺 Farm Doctor</h2><div class="small">🌳 Pecan nut trees</div></div><button class="btn alt sm" data-fdchange>Change</button></div>
   <div class="panel" id="dmonth"></div>
-  <div class="panel f"><h3 style="margin-top:0">Something looks wrong? Take a photo</h3>
+  <div class="panel f" id="dpanel"><h3 style="margin-top:0">Something looks wrong? Take a photo</h3>
     <p class="small muted">A leaf, nut, shoot, trunk or bug. Get a diagnosis and what to do about it.</p>
     <div class="cols"><label class="ph">📷 Take a photo<input type="file" id="dcam" accept="image/*" capture="environment"></label><label class="ph">🖼️ From gallery<input type="file" id="dgal" accept="image/*"></label></div>
     <div id="dprev" class="phs"></div>
@@ -377,7 +375,7 @@
 
 <nav id="bnav" aria-label="Main">
   <button data-nav="map"><span class="ni">🗺️</span><span>Map</span></button>
-  <button data-nav="doctor"><span class="ni">🩺</span><span>Doctor</span></button>
+  <button data-nav="doctor"><span class="ni">🩺</span><span>Farm Doctor</span></button>
   <button data-nav="add" class="addb"><span class="ni">＋</span><span>Add</span></button>
   <button data-nav="feed"><span class="ni">💧</span><span>Sprays</span></button>
   <button data-nav="more"><span class="ni">☰</span><span>More</span></button>
