@@ -475,7 +475,7 @@ $('#sf').onsubmit = async e => { e.preventDefault(); const f = e.target; $('#sms
 async function startAuth() {
   const { data } = await sb.auth.getSession();
   onSession(data.session);
-  sb.auth.onAuthStateChange((_e, s) => onSession(s));
+  sb.auth.onAuthStateChange((ev, s) => { if (ev === 'PASSWORD_RECOVERY' || /type=recovery/.test(location.hash + location.search)) { window.__recover = 1; $('#app').hidden = true; $('#login').hidden = false; $('#lf').hidden = true; $('#npf').hidden = false; $('#lforgot').parentElement.hidden = true; return; } if (window.__recover) return; onSession(s); });
 }
 let started = false;
 function onSession(s) {
@@ -488,6 +488,11 @@ function onSession(s) {
 $('#lf').onsubmit = async e => { e.preventDefault(); const f = e.target; $('#lmsg').textContent = 'Signing in…';
   const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.pw.value });
   $('#lmsg').textContent = error ? (error.message.includes('Invalid') ? 'Email or password not recognised.' : error.message) : ''; };
+$('#lforgot').onclick = async () => { const em = $('#lf').email.value.trim(); if (!em) { $('#lmsg').textContent = 'Type your email address above first, then tap "Forgot your password?" again.'; $('#lf').email.focus(); return; }
+  $('#lmsg').textContent = 'Sending…'; const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
+  $('#lmsg').textContent = error ? ('Could not send: ' + error.message) : 'Done. Check your email (and spam folder) for "Reset your password", tap the link in it, then choose a new password.'; };
+$('#npf').onsubmit = async e => { e.preventDefault(); $('#npmsg').textContent = 'Saving…'; const { error } = await sb.auth.updateUser({ password: e.target.pw.value });
+  if (error) { $('#npmsg').textContent = 'Could not save: ' + error.message; return; } $('#npmsg').textContent = 'Saved. Opening the app…'; window.__recover = 0; history.replaceState(null, '', location.pathname); setTimeout(() => location.reload(), 900); };
 $('#menu').onclick = () => $('#acct').hidden = !$('#acct').hidden;
 $('#out').onclick = async () => { if ((outbox.length || CK.q.length || CS.q.length) && !confirmOnce($('#out'), 'Unsent entries will be lost. Tap again')) return; await sb.auth.signOut(); store.set('wasIn', false); location.reload(); };
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }

@@ -24,6 +24,13 @@
       <button class="btn">Sign in</button>
       <p class="small" id="lmsg" role="status"></p>
     </form>
+    <p class="small"><button class="tlink" id="lforgot" type="button">Forgot your password?</button></p>
+    <form id="npf" class="f" hidden>
+      <p><b>Choose a new password</b></p>
+      <label>New password (at least 8 characters)<input type="password" name="pw" minlength="8" autocomplete="new-password" required></label>
+      <button class="btn">Save new password</button>
+      <p class="small" id="npmsg" role="status"></p>
+    </form>
     <details class="small" style="margin-top:10px"><summary>First time here? Create your account</summary>
       <form id="sf" class="f" style="margin-top:6px">
         <label>Email<input type="email" name="email" autocomplete="username" required></label>
