@@ -60,16 +60,7 @@
 <button id="secbar" class="secbar" aria-label="Change section">…</button>
 <div id="acct" class="acct" hidden><span id="who"></span><button class="btn alt" id="farmsbtn">Farms &amp; sharing</button><button class="btn alt" id="out">Sign out</button></div>
 
-<section class="view" id="home"><div class="wrap">
-  <h2 style="margin-bottom:4px">What would you like to look at?</h2>
-  <p class="small muted" style="margin-top:0">You can come back here any time: tap the logo at the top left.</p>
-  <div class="hgrid">
-    <button data-sec="pecans"><span class="hi">🌰</span><b>Pecan nuts</b><span class="small">Map, Farm Doctor, sprays, leaf and soil, irrigation</span></button>
-    <button data-sec="livestock"><span class="hi">🐄</span><b>Livestock</b><span class="small">Cattle, horses, sheep, goats, pigs</span></button>
-    <button data-sec="planting"><span class="hi">🌽</span><b>Planting</b><span class="small">Maize, sugar beans, soya beans, wheat</span></button>
-  </div>
-  <div class="hcommon"><button data-go="rain">🌧️ Rainfall</button><button data-go="files">📄 Documents</button><button data-go="farms">🏡 Farms &amp; sharing</button></div>
-</div></section>
+<section class="view" id="home"><div class="wrap" id="homep"></div></section>
 <section class="view" id="plant"><div class="wrap">
   <div class="dhead"><div><h2 style="margin:0">🌽 Planting</h2><div class="small" id="plsub"></div></div><button class="btn alt sm" data-secchange="planting">Change crop</button></div>
   <div class="panel"><b>In development.</b> <span class="small">The planting pages (lands, planting dates, seed, fertiliser, sprays, rain and yield per land) are still to be built. Photo diagnosis already works: tap <b>Farm Doctor</b> below. Post what you'd like these pages to track in the ideas box.</span></div>
@@ -396,17 +387,12 @@
 </div>
 
 
-<nav id="bnav" aria-label="Main">
-  <button data-nav="map"><span class="ni">🗺️</span><span>Map</span></button>
-  <button data-nav="doctor"><span class="ni">🩺</span><span>Farm Doctor</span></button>
-  <button data-nav="add" class="addb"><span class="ni">＋</span><span>Add</span></button>
-  <button data-nav="feed"><span class="ni">💧</span><span>Sprays</span></button>
-  <button data-nav="more"><span class="ni">☰</span><span>More</span></button>
-</nav>
+<nav id="bnav" aria-label="Main"><div id="bnr" class="bnr"></div></nav>
 <div id="bsheet" class="bsheet" hidden><div class="bsbox" role="dialog" aria-modal="true" aria-labelledby="bsh"><div class="bshd"><b id="bsh"></b><button class="x" id="bsx" aria-label="Close">✕</button></div><div id="bsg" class="bsg"></div></div></div>
 <script src="lib/leaflet.js"></script>
 <script src="lib/supabase.js"></script>
 <script src="data.js"></script>
+<script src="icons.js"></script>
 <script src="doctor.js"></script>
 <script src="app.js"></script>
 </body>
