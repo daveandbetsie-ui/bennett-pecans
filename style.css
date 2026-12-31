@@ -297,3 +297,4 @@ body.onhome .secbar{display:none!important}
 @media (min-width:700px){#bnav .bnr button{width:96px}#bnav .bnr{justify-content:center}}
 #bnav::after{width:34px;background:linear-gradient(270deg,#00575e 30%,transparent)!important}
 #bnav.more-r .bnr{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+body.onhome #bnav{display:none!important}
