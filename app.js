@@ -382,14 +382,14 @@ function navItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = [['
     L.push(['pdoc', 'i_doctor', 'Farm Doctor', 'doctor', openTreeDoc], ['obs', 'i_log', 'Field log', 'obs', () => show('obs')], ['feed', 'i_spray', 'Sprays', 'feed', () => show('feed')]);
     if (dk) L.push(['probes', 'i_probe', 'Probes', 'probes', () => show('probes')], ['blocks', 'i_irr', 'Irrigation', 'blocks', () => show('blocks')]);
     if (dk && own) L.push(['leaf', 'i_leaf', 'Leaf sap', 'leaf', () => show('leaf')], ['soil', 'i_soil', 'Soil', 'soil', () => show('soil')]); }
-  else if (SEC === 'livestock') {
+  const cw = () => { if (dk && CK.can) L.push(['clock', 'i_clock', 'Clock in', 'clock', () => show('clock')]); if (dk && V.member) L.push(['wages', 'i_wages', 'Wages', 'wages', () => show('wages')]); };
+  if (SEC === 'livestock') { if (dk && CK.can) L.push(['clock', 'i_clock', 'Clock in', 'clock', () => show('clock')]); if (dk && V.member) L.push(['wages', 'i_wages', 'Wages', 'wages', () => show('wages')]); }
+  if (SEC === 'pecans') { /* done above */ } else if (SEC === 'livestock') {
     L.push(['ldoc', 'i_doctor', 'Farm Doctor', 'cattle', () => { show('cattle'); goPanel('#kpanel'); }]);
     if (SP === 'cattle') L.push(['ltreat', 'i_treat', 'Treat', '', () => { show('cattle'); goPanel('#ctf'); }], ['lrec', 'i_records', 'Records', '', () => { show('cattle'); goPanel('#clist'); }], ['ltrend', 'i_trends', 'Trends', '', () => { show('cattle'); goPanel('#ctrend'); }]);
     L.push(['lswap', 'i_swap', 'Other animals', '', speciesChooser]); }
-  else L.push(['plant', 'i_plant', SPECIES && CROPS[CROP] ? CROPS[CROP][1] : 'Planting', 'plant', () => { show('plant'); drawIdeas($('#pidea'), 'planting'); }], ['cdoc', 'i_doctor', 'Farm Doctor', 'doctor', () => { show('doctor'); goPanel('#dpanel'); }], ['cswap', 'i_swap', 'Other crop', '', cropChooser]);
+  else { L.push(['plant', 'i_plant', SPECIES && CROPS[CROP] ? CROPS[CROP][1] : 'Planting', 'plant', () => { show('plant'); drawIdeas($('#pidea'), 'planting'); }]); cw(); L.push(['cdoc', 'i_doctor', 'Farm Doctor', 'doctor', () => { show('doctor'); goPanel('#dpanel'); }], ['cswap', 'i_swap', 'Other crop', '', cropChooser]); }
   L.push(['rain', 'i_rain', 'Rainfall', 'rain', () => show('rain')], ['files', 'i_docs', 'Documents', 'files', () => show('files')]);
-  if (dk && CK.can && SEC !== 'pecans') L.push(['clock', 'i_clock', 'Clock in', 'clock', () => show('clock')]);
-  if (dk && V.member && SEC !== 'pecans') L.push(['wages', 'i_wages', 'Wages', 'wages', () => show('wages')]);
   if (dk && V.member) L.push(['vault', 'i_lock', 'Private', 'vault', () => show('vault')]);
   L.push(['farms', 'i_farm', 'Farms', 'farms', () => show('farms')], ['acct', 'i_user', 'Account', '', () => { $('#acct').hidden = false; scrollTo(0, 0); }]);
   return L; }
