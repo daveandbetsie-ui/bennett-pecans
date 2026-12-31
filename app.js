@@ -377,6 +377,8 @@ function addItems() { const dk = FARM.cur === 'draken', L = [];
 function navItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = [['home', 'i_home', 'Home', 'home', homeChooser]];
   if (SEC === 'pecans') {
     if (dk) L.push(['map', 'i_map', 'Map', 'map', () => show('map')]);
+    if (dk && CK.can) L.push(['clock', 'i_clock', 'Clock in', 'clock', () => show('clock')]);
+    if (dk && V.member) L.push(['wages', 'i_wages', 'Wages', 'wages', () => show('wages')]);
     L.push(['pdoc', 'i_doctor', 'Farm Doctor', 'doctor', openTreeDoc], ['obs', 'i_log', 'Field log', 'obs', () => show('obs')], ['feed', 'i_spray', 'Sprays', 'feed', () => show('feed')]);
     if (dk) L.push(['probes', 'i_probe', 'Probes', 'probes', () => show('probes')], ['blocks', 'i_irr', 'Irrigation', 'blocks', () => show('blocks')]);
     if (dk && own) L.push(['leaf', 'i_leaf', 'Leaf sap', 'leaf', () => show('leaf')], ['soil', 'i_soil', 'Soil', 'soil', () => show('soil')]); }
@@ -386,8 +388,9 @@ function navItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = [['
     L.push(['lswap', 'i_swap', 'Other animals', '', speciesChooser]); }
   else L.push(['plant', 'i_plant', SPECIES && CROPS[CROP] ? CROPS[CROP][1] : 'Planting', 'plant', () => { show('plant'); drawIdeas($('#pidea'), 'planting'); }], ['cdoc', 'i_doctor', 'Farm Doctor', 'doctor', () => { show('doctor'); goPanel('#dpanel'); }], ['cswap', 'i_swap', 'Other crop', '', cropChooser]);
   L.push(['rain', 'i_rain', 'Rainfall', 'rain', () => show('rain')], ['files', 'i_docs', 'Documents', 'files', () => show('files')]);
-  if (dk && CK.can) L.push(['clock', 'i_clock', 'Clock in', 'clock', () => show('clock')]);
-  if (dk && V.member) L.push(['wages', 'i_wages', 'Wages', 'wages', () => show('wages')], ['vault', 'i_lock', 'Private', 'vault', () => show('vault')]);
+  if (dk && CK.can && SEC !== 'pecans') L.push(['clock', 'i_clock', 'Clock in', 'clock', () => show('clock')]);
+  if (dk && V.member && SEC !== 'pecans') L.push(['wages', 'i_wages', 'Wages', 'wages', () => show('wages')]);
+  if (dk && V.member) L.push(['vault', 'i_lock', 'Private', 'vault', () => show('vault')]);
   L.push(['farms', 'i_farm', 'Farms', 'farms', () => show('farms')], ['acct', 'i_user', 'Account', '', () => { $('#acct').hidden = false; scrollTo(0, 0); }]);
   return L; }
 function drawNav() { const r = $('#bnr'); if (!r) return; const L = navItems(); r._items = L;
