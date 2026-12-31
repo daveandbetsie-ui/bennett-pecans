@@ -304,7 +304,8 @@ function applySec() { const b = document.body; b.classList.toggle('sec-pecans', 
   const dp = $('#dpart'); dp.innerHTML = SEC === 'planting' ? '<option value="leaf">Leaves</option><option value="stem">The stem or stalk</option><option value="head">Cob, pod or ear</option><option value="root">Roots</option><option value="plant">The whole plant or land</option><option value="bug">A bug or insect</option>'
     : '<option value="leaf">A leaf or leaves</option><option value="nut">A nut / shuck</option><option value="shoot">A shoot or branch tip</option><option value="trunk">The trunk or a branch</option><option value="bug">A bug or insect</option><option value="tree">The whole tree</option>';
   navMark(($('.view.on') || {}).id || 'home'); }
-function setSec(k) { SEC = k; store.set('sec', k); applySec(); }
+let NAVMODE = 'home';
+function setSec(k) { SEC = k; NAVMODE = 'sec'; store.set('sec', k); applySec(); }
 function goPecans() { setSec('pecans'); show(FARM.cur === 'draken' ? 'map' : 'obs'); }
 function goLive(k) { setSpecies(k); setSec('livestock'); show('cattle'); goPanel('#kpanel'); }
 function goPlant(k) { CROP = CROPS[k] ? k : 'maize'; store.set('crop', CROP); setSec('planting'); show('plant'); drawIdeas($('#pidea'), 'planting'); }
@@ -325,7 +326,7 @@ function drawHome(step) { HSTEP = step || ''; const el = $('#homep'); if (!el) r
     ${tile('pecans', 'pecan', 'Pecan nuts', 'Orchard map, Farm Doctor, sprays, probes and irrigation')}
     ${tile('live', 'livestock', 'Livestock', 'Cattle, horses, sheep, goats and pigs')}
     ${tile('plant', 'planting', 'Planting', 'Maize, sugar beans, soya beans and wheat')}</div>
-    <div class="hcommon"><button data-h="go:rain">${ic('i_rain')}Rainfall</button><button data-h="go:files">${ic('i_docs')}Documents</button><button data-h="go:farms">${ic('i_farm')}Farms &amp; sharing</button></div><p class="small muted" style="margin-top:28px;font-size:11px">Pictures: game-icons.net (CC BY 3.0), Material Design Icons, Phosphor Icons.</p>`;
+    <p class="small muted" style="margin-top:28px;font-size:11px">Pictures: game-icons.net (CC BY 3.0), Material Design Icons, Phosphor Icons.</p>`;
   el.innerHTML = h; }
 $('#home').addEventListener('click', e => { const b = e.target.closest('[data-h]'); if (!b) return; const k = b.dataset.h;
   if (k === 'back') drawHome(''); else if (k === 'pecans') goPecans(); else if (k === 'live' || k === 'plant') { drawHome(k); scrollTo(0, 0); }
@@ -375,6 +376,7 @@ function addItems() { const dk = FARM.cur === 'draken', L = [];
   return L; }
 /* bottom bar: every option for the chosen section, scroll sideways for more */
 function navItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = [['home', 'i_home', 'Home', 'home', homeChooser]];
+  if (NAVMODE === 'home') { L.push(['rain', 'i_rain', 'Rainfall', 'rain', () => show('rain')], ['files', 'i_docs', 'Documents', 'files', () => show('files')], ['farms', 'i_farm', 'Farms', 'farms', () => show('farms')], ['acct', 'i_user', 'Account', '', () => { $('#acct').hidden = false; scrollTo(0, 0); }]); return L; }
   if (SEC === 'pecans') {
     if (dk) L.push(['map', 'i_map', 'Map', 'map', () => show('map')]);
     if (dk && CK.can) L.push(['clock', 'i_clock', 'Clock in', 'clock', () => show('clock')]);
@@ -393,7 +395,7 @@ function navItems() { const dk = FARM.cur === 'draken', own = isOwner(), L = [['
   if (dk && V.member) L.push(['vault', 'i_lock', 'Private', 'vault', () => show('vault')]);
   L.push(['farms', 'i_farm', 'Farms', 'farms', () => show('farms')], ['acct', 'i_user', 'Account', '', () => { $('#acct').hidden = false; scrollTo(0, 0); }]);
   return L; }
-function drawNav() { const r = $('#bnr'); if (!r) return; const L = navItems(); r._items = L;
+function drawNav() { const r = $('#bnr'); if (!r) return; document.body.classList.toggle('nav-home', NAVMODE === 'home'); const L = navItems(); r._items = L;
   r.innerHTML = L.map(([k, i, lb, vs], n) => `<button data-nav="${k}" data-n="${n}" data-views="${vs}">${ic(i, 'ni')}<span>${lb}</span></button>`).join('');
   navFade(); }
 function navFade() { const r = $('#bnr'), n = $('#bnav'); if (!r || !n) return; n.classList.toggle('more-r', r.scrollLeft + r.clientWidth < r.scrollWidth - 4); n.classList.toggle('more-l', r.scrollLeft > 4); }
@@ -532,7 +534,7 @@ $('#out').onclick = async () => { if ((outbox.length || CK.q.length || CS.q.leng
 function confirmOnce(b, txt) { if (b.dataset.c === '1') return true; b.dataset.c = '1'; const o = b.textContent; b.textContent = txt; setTimeout(() => { b.dataset.c = ''; b.textContent = o; }, 4000); return false; }
 
 /* ---------- tabs ---------- */
-function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; setTimeout(() => { try { navMark(v); hdrFix(); if (v === 'map' && map) map.invalidateSize(); } catch (_) {} }, 0); scrollTo(0, 0); if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); document.body.classList.toggle('onhome', v === 'home'); if (v === 'home') setTimeout(() => { drawHome(HSTEP); history.replaceState(null, '', '#home'); }, 0); if (v === 'plant') setTimeout(() => drawIdeas($('#pidea'), 'planting'), 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => { map.invalidateSize(); if (!window.__fitDone && map.getSize().y > 50) { window.__fitDone = 1; fitAll(); } }, 80); }
+function show(v) { if (FARM.cur !== 'draken' && DK_ONLY.includes(v)) v = 'obs'; setTimeout(() => { try { navMark(v); hdrFix(); if (v === 'map' && map) map.invalidateSize(); } catch (_) {} }, 0); scrollTo(0, 0); if (v === 'farms') setTimeout(drawFarms, 0); if (v === 'doctor') setTimeout(drawDoctor, 0); document.body.classList.toggle('onhome', v === 'home'); if (v === 'home' && NAVMODE !== 'home') { NAVMODE = 'home'; setTimeout(drawNav, 0); } else if (!['home', 'rain', 'files', 'farms'].includes(v) && NAVMODE === 'home') { NAVMODE = 'sec'; setTimeout(drawNav, 0); } if (v === 'home') setTimeout(() => { drawHome(HSTEP); history.replaceState(null, '', '#home'); }, 0); if (v === 'plant') setTimeout(() => drawIdeas($('#pidea'), 'planting'), 0); if (v === 'cattle') setTimeout(() => { drawCattle(); drawIdeas($('#cidea'), 'cattle'); }, 0); if (v === 'obs') setTimeout(drawOTrend, 0); if (v === 'clock' && !CK.can) v = 'map'; if (v === 'clock') { drawClock(); loadClock(); } if ((v === 'vault' || v === 'wages') && !V.member) v = 'map'; if (v === 'wages') wagesShow(); $$('.view').forEach(s => s.classList.toggle('on', s.id === v)); if (v === 'vault') vaultShow(); else if (V.until) vLock(); $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); if (v === 'leaf') { setHdr(); drawLeaf(); } if (v === 'probes') loadProbes(); if (v === 'rain') loadWeather(); if (v === 'map' && map) setTimeout(() => { map.invalidateSize(); if (!window.__fitDone && map.getSize().y > 50) { window.__fitDone = 1; fitAll(); } }, 80); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); history.replaceState(null, '', '#' + b.dataset.v); } });
 
 /* ---------- map ---------- */
