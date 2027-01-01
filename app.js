@@ -1150,8 +1150,8 @@ function splitPass(c, n) { const P = readSecs(c.querySelector('.secs')); if (!P.
 // does what's planned across all passes add up to what Shortlands recommended?
 let PLAN_REC = null; const nm = s => normP(s);
 function recCheck() { const el = $('#pecheck'); if (!el) return; if (!PLAN_REC || !PLAN_REC.length) { el.innerHTML = ''; return; } const all = $$('#pep .pcard').flatMap(c => readSecs(c.querySelector('.secs')));
-  const tot = (name, where) => all.filter(p => nm(p.p) === nm(name) && (p.where || 'both') === (where || 'both')).reduce((a, p) => a + (rNum(p.rate) || 0), 0);
-  el.innerHTML = `<h4 style="margin:10px 0 4px">Check against Shortlands</h4><div class="scroll"><table class="tbl"><thead><tr><th>Product</th><th>Shortlands</th><th>Planned</th></tr></thead><tbody>${PLAN_REC.map(r => { const want = rNum(r.rate) || 0, got = Math.round(tot(r.p, r.where) * 1000) / 1000, d = got - want, ok = Math.abs(d) <= want * 0.02;
+  const gnd = p => p.cat === 'G' || p.on === 'ground', tot = (name, where, g) => all.filter(p => nm(p.p) === nm(name) && (p.where || 'both') === (where || 'both') && gnd(p) === g).reduce((a, p) => a + (rNum(p.rate) || 0), 0);
+  el.innerHTML = `<h4 style="margin:10px 0 4px">Check against Shortlands</h4><div class="scroll"><table class="tbl"><thead><tr><th>Product</th><th>Shortlands</th><th>Planned</th></tr></thead><tbody>${PLAN_REC.map(r => { const want = rNum(r.rate) || 0, got = Math.round(tot(r.p, r.where, r.cat === 'G') * 1000) / 1000, d = got - want, ok = Math.abs(d) <= want * 0.02;
     return `<tr><td><b>${esc(r.p)}</b>${r.where && r.where !== 'both' ? `<div class="small muted">${esc(r.where)} only</div>` : ''}</td><td>${esc(r.rate)} ${esc(r.unit)}</td><td class="${ok ? 'okc' : 'warnc'}">${rF1(got)} ${esc(r.unit)} ${ok ? '✓' : d < 0 ? `⚠ ${rF1(-d)} still to plan` : `⚠ ${rF1(d)} too much`}</td></tr>`; }).join('')}</tbody></table></div>`; }
 $('#pep').addEventListener('input', recCheck); $('#pep').addEventListener('change', () => setTimeout(recCheck, 0)); new MutationObserver(() => setTimeout(recCheck, 0)).observe($('#pep'), { childList: true });
 function passNums() { const C = $$('#pep .pcard'); C.forEach((c, i) => { c.querySelector('.pn').textContent = `Pass ${i + 1}`; c.dataset.n = i + 1; });
@@ -1161,8 +1161,31 @@ function movePass(row, to) { const fromSec = row.closest('.sec'); let card = to 
   let sec = [...card.querySelectorAll('.sec')].find(x => x.dataset.s === s && x.querySelector('[name=how]').value === how && (x.querySelector('[name=target]')?.value || '') === tg);
   if (!sec) { sec = mkSec(card.querySelector('.secs'), s, { how, target: tg, products: [] }, true); sec.querySelector('.prod').remove(); }
   sec.querySelector('.prs').append(row); if (!fromSec.querySelector('.prod')) fromSec.remove(); passNums(); }
+/* foliar split: group foliar products into 1, 2 or 3 tank mixes by how they react together */
+const FGRP = p => { const n = String(p || '');
+  if (/\bCa\b|CaNO3|calcium|kalsium/i.test(n)) return 'C';
+  if (/\bMAP\b|MKP|phosph|fosfa/i.test(n)) return 'P';
+  if (/fulvi|humi/i.test(n)) return 'H';
+  if (/MgSO4|magnes/i.test(n)) return 'Mg';
+  if (/K2SO4|KNO3|potass|kalium/i.test(n)) return 'K';
+  if (/AgriMicroFix|chelat|solu?bor|solibor|\b(Cu|Zn|Fe|Mn|Co|Mo|B)\b/i.test(n)) return 'M';
+  return 'O'; };
+function foliarSplit(F, n) { const g = k => F.filter(x => FGRP(x.p) === k), M = g('M'), C = g('C'), P = g('P'), H = g('H'), Mg = g('Mg'), K = g('K'), O = g('O');
+  let S; if (n === 1) S = [F.slice()];
+  else if (n === 2) S = C.length ? [[...M, ...C, ...H], [...P, ...Mg, ...K, ...O]] : [[...M, ...Mg, ...H], [...P, ...K, ...O]];
+  else S = [[...M, ...C, ...H], [...P, ...O], [...Mg, ...K]];
+  return S.filter(x => x.length); }
+const FSPLIT_TXT = {
+  1: 'One spray with everything. Fewest trips, but the phosphate (MAP) can lock up the copper and zinc in the tank, and all the salts together give the strongest mix on the leaves (more risk of leaf burn in heat). Only if Freddie says they mix.',
+  2: 'Two sprays. Spray 1: copper, zinc and other trace elements with magnesium sulphate and the fulvic. Spray 2: MAP with potassium sulphate and MosEnergy. Keeps the phosphate away from the trace elements.',
+  3: 'Three sprays (safest). Spray 1: trace elements (copper, zinc…) with fulvic. Spray 2: MAP with MosEnergy. Spray 3: potassium and magnesium sulphate. Nothing that reacts is in the same tank and each mix is mild on the leaves.' };
+function drawFSplit(n) { const el = $('#pefs'); if (!PLAN_REC) { el.hidden = true; return; } const F = PLAN_REC.filter(x => x.cat !== 'G'), G = PLAN_REC.filter(x => x.cat === 'G'); if (F.length < 2) { el.hidden = true; return; }
+  el.hidden = false; el.innerHTML = `<div class="panel" style="margin:8px 0"><b>Split the foliar products into</b> <span class="seg">${[1, 2, 3].map(k => `<button type="button" data-fs="${k}" aria-pressed="${k === n}">${k} spray${k > 1 ? 's' : ''}</button>`).join('')}</span><p class="small" style="margin:6px 0 0">${FSPLIT_TXT[n]} Agree the split with Freddie before spraying; you can still move any product with its "Pass" box.</p></div>`;
+  $('#pep').innerHTML = ''; [G, ...foliarSplit(F, n)].filter(P => P.length).forEach(P => mkPass(P)); recCheck(); }
+$('#pefs').addEventListener('click', e => { const b = e.target.closest('[data-fs]'); if (b) drawFSplit(+b.dataset.fs); });
 function openPlan(pre) { PLAN_REC = pre && pre.rec ? pre.rec : null; const f = $('#pef'); f.reset(); f.date.value = today(); $('#pep').innerHTML = ''; $('#pem').textContent = ''; if (pre) { f.title.value = pre.title || ''; if (pre.source) f.source.value = pre.source; }
   (pre && pre.passes ? pre.passes : [null]).forEach(P => { const c = mkPass(P); if (!P) mkSec(c.querySelector('.secs'), 'N', {}, true); });
+  $('#pefs').hidden = true; if (pre && pre.fsplit) drawFSplit(pre.fsplit);
   recCheck(); $('#pedit').hidden = false; show('feed'); setTimeout(() => $('#pedit').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
 $('#newplan').onclick = () => openPlan(); $('#peadd').onclick = () => { const c = mkPass(); mkSec(c.querySelector('.secs'), 'N', {}, true); }; $('#pecancel').onclick = () => { $('#pedit').hidden = true; };
 $('#pef').onsubmit = e => { e.preventDefault(); const f = e.target; const passes = $$('#pep .pcard').map(c => Object.assign(readSecs(c.querySelector('.secs')), { water: rNum(c.querySelector('[name=pw]').value) })).filter(P => P.length);
@@ -1244,7 +1267,8 @@ $('#lfile').addEventListener('change', async e => { const f = e.target.files[0];
   } catch (err) { el.innerHTML = `<p class="warn">Could not read this file: ${esc(err.message || err)}</p>`; } });
 function latestRec(r) { const rows2 = [], last = {}; ORCH.forEach(o => { if (r[o]) last[o] = r[o].recs.map(x => x.rec_date).sort().pop(); });
   const pick = o => r[o] ? r[o].recs.filter(x => x.rec_date === last[o]) : []; const A = pick('P1'), B = pick('P2'); const key = x => x.sec + '|' + x.product + '|' + x.rate;
-  const mk = (x, where) => ({ p: x.product, rate: x.rate, unit: x.sec === 'F' ? 'L/ha' : 'kg/ha', cat: x.sec, on: x.sec === 'G' ? 'ground' : 'tree', where });
+  const solid = n => /SO4|MAP|MKP|KNO3|NO3|ureum|urea|kan\b|solu?bor|solibor|tegni|technical/i.test(n) && !/liquid|vloei/i.test(n);
+  const mk = (x, where) => ({ p: x.product, rate: x.rate, unit: x.sec === 'F' && !solid(x.product) ? 'L/ha' : 'kg/ha', cat: x.sec, on: x.sec === 'G' ? 'ground' : 'tree', where });
   const kb = new Set(B.map(key)), ka = new Set(A.map(key)); A.forEach(x => rows2.push(mk(x, kb.has(key(x)) ? 'both' : 'P1'))); B.filter(x => !ka.has(key(x))).forEach(x => rows2.push(mk(x, 'P2')));
   rows2.date = last.P1 || last.P2 || ''; return rows2; }
 async function saveLeafImport(plan) { const r = LIMP; if (!r) return; const m = $('#lmsg'); if (!navigator.onLine) { m.textContent = 'Saving needs signal.'; return; } m.textContent = 'Saving…';
@@ -1254,8 +1278,8 @@ async function saveLeafImport(plan) { const r = LIMP; if (!r) return; const m = 
   } catch (err) { m.textContent = 'Not saved: ' + (err.message || err) + (/relation|does not exist/.test(err.message || '') ? ' (run sprays.sql in Supabase first)' : ''); return; }
   m.textContent = 'Saved. The graphs now include these results.'; await loadLeafImports(); drawLeaf();
   if (plan) { const rows2 = latestRec(r);
-    const rd = rows2.date; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', rec: rows2.map(x => ({ p: x.p, rate: x.rate, unit: x.unit, cat: x.cat, where: x.where })), passes: [rows2.filter(x => x.cat === 'G'), rows2.filter(x => x.cat !== 'G')].filter(P => P.length) });
-    $('#pem').textContent = 'Granular is pass 1 and all the foliar products are in pass 2. To spread the granular over several applications, use "Split evenly into" on pass 1. Use each product\'s "Pass" box to move it into pass 3, 4… in spraying order. You can also add disease, insect or weed products to any pass, then Save plan.'; } }
+    const rd = rows2.date; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', rec: rows2.map(x => ({ p: x.p, rate: x.rate, unit: x.unit, cat: x.cat, where: x.where })), passes: [rows2.filter(x => x.cat === 'G'), rows2.filter(x => x.cat !== 'G')].filter(P => P.length), fsplit: 3 });
+    $('#pem').textContent = 'Granular is pass 1. The foliar products are split into 3 sprays so nothing that reacts is mixed; tap 1 or 2 sprays above to combine them. You can add disease, insect or weed products to any pass, then Save plan.'; } }
 
 /* ---------- rain ---------- */
 const WX = { lat: -28.6337, lon: 29.0010, fc: null, hist: null, src: 'model', per: 'cal', yrs: null, day: null, busy: false };
