@@ -16,9 +16,9 @@
       for (let i = di + 1; i < R.length; i++) { const r = R[i]; if (/^recommendation/i.test(txt(r[0]))) break; const sym = txt(r[1]); if (!sym) continue; const std = txt(r[2]);
         cols.forEach(([c, d]) => { const v = r[c]; if (v == null || txt(v) === '') return; vals.push({ orch, sample_date: d, sym, val: txt(v), std }); }); }
       const ri = R.findIndex(r => /^recommendation/i.test(txt(r[0])));
-      if (ri >= 0) { const dr = R.slice(ri, ri + 4).find(r => txt(r[0]) === 'Date'); const rdi = R.indexOf(dr); let sec = 'G';
-        for (let i = rdi + 1; i < R.length; i++) { const r = R[i], a = txt(r[0]); if (txt(r[1]) === 'Al' || /^Al\b/.test(a)) break; if (/^foliar/i.test(a)) { sec = 'F'; continue; } if (!a || /^fertili[sz]er/i.test(a)) continue;
-          cols.forEach(([c]) => { const v = r[c], rd = dr ? iso(dr[c]) : null; const num = typeof v === 'number' ? v : parseFloat(txt(v)); if (rd && isFinite(num) && num > 0) recs.push({ orch, rec_date: rd, sec, product: a, rate: String(num) }); }); } }
+      if (ri >= 0) { const dr = R.slice(ri, ri + 4).find(r => txt(r[0]) === 'Date'); const rdi = R.indexOf(dr); let sec = 'G', grp = 0;
+        for (let i = rdi + 1; i < R.length; i++) { const r = R[i], a = txt(r[0]); if (txt(r[1]) === 'Al' || /^Al\b/.test(a)) break; if (/^foliar/i.test(a)) { sec = 'F'; grp = 0; continue; } if (!a) { if (sec === 'F') grp++; continue; } if (/^fertili[sz]er/i.test(a)) continue;
+          cols.forEach(([c]) => { const v = r[c], rd = dr ? iso(dr[c]) : null; const num = typeof v === 'number' ? v : parseFloat(txt(v)); if (rd && isFinite(num) && num > 0) recs.push({ orch, rec_date: rd, sec, product: a, rate: String(num), ...(sec === 'F' ? { grp } : {}) }); }); } }
       /* a workbook can hold old copies of a land sheet (e.g. "1 oud"): keep the copy with the newest sample */
       const last = x => x.dates.slice().sort().pop() || '', cand = { vals, recs, dates: cols.map(c => c[1]) };
       if (!out[orch] || last(cand) > last(out[orch]) || (last(cand) === last(out[orch]) && /\b(oud|old|copy)\b/i.test(out[orch].sheet || ''))) out[orch] = Object.assign(cand, { sheet: sn }); });

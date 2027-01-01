@@ -1183,6 +1183,9 @@ function drawFSplit(n) { const el = $('#pefs'); if (!PLAN_REC) { el.hidden = tru
   el.hidden = false; el.innerHTML = `<div class="panel" style="margin:8px 0"><b>Split the foliar products into</b> <span class="seg">${[1, 2, 3].map(k => `<button type="button" data-fs="${k}" aria-pressed="${k === n}">${k} spray${k > 1 ? 's' : ''}</button>`).join('')}</span><p class="small" style="margin:6px 0 0">${FSPLIT_TXT[n]} Agree the split with Freddie before spraying; you can still move any product with its "Pass" box.</p></div>`;
   $('#pep').innerHTML = ''; [G, ...foliarSplit(F, n)].filter(P => P.length).forEach(P => mkPass(P)); recCheck(); }
 $('#pefs').addEventListener('click', e => { const b = e.target.closest('[data-fs]'); if (b) drawFSplit(+b.dataset.fs); });
+/* Freddie groups foliar products with a blank line between each spray; keep his groups and order */
+function freddiePasses(rows2) { const G = rows2.filter(x => x.cat === 'G'), F = rows2.filter(x => x.cat !== 'G'), gs = [...new Set(F.map(x => x.grp ?? 0))].sort((a, b) => a - b);
+  return [G, ...gs.map(g => F.filter(x => (x.grp ?? 0) === g))].filter(P => P.length); }
 function openPlan(pre) { PLAN_REC = pre && pre.rec ? pre.rec : null; const f = $('#pef'); f.reset(); f.date.value = today(); $('#pep').innerHTML = ''; $('#pem').textContent = ''; if (pre) { f.title.value = pre.title || ''; if (pre.source) f.source.value = pre.source; }
   (pre && pre.passes ? pre.passes : [null]).forEach(P => { const c = mkPass(P); if (!P) mkSec(c.querySelector('.secs'), 'N', {}, true); });
   $('#pefs').hidden = true; if (pre && pre.fsplit) drawFSplit(pre.fsplit);
@@ -1268,18 +1271,18 @@ $('#lfile').addEventListener('change', async e => { const f = e.target.files[0];
 function latestRec(r) { const rows2 = [], last = {}; ORCH.forEach(o => { if (r[o]) last[o] = r[o].recs.map(x => x.rec_date).sort().pop(); });
   const pick = o => r[o] ? r[o].recs.filter(x => x.rec_date === last[o]) : []; const A = pick('P1'), B = pick('P2'); const key = x => x.sec + '|' + x.product + '|' + x.rate;
   const solid = n => /SO4|MAP|MKP|KNO3|NO3|ureum|urea|kan\b|solu?bor|solibor|tegni|technical/i.test(n) && !/liquid|vloei/i.test(n);
-  const mk = (x, where) => ({ p: x.product, rate: x.rate, unit: x.sec === 'F' && !solid(x.product) ? 'L/ha' : 'kg/ha', cat: x.sec, on: x.sec === 'G' ? 'ground' : 'tree', where });
+  const mk = (x, where) => ({ p: x.product, rate: x.rate, unit: x.sec === 'F' && !solid(x.product) ? 'L/ha' : 'kg/ha', cat: x.sec, ...(x.grp != null ? { grp: x.grp } : {}), on: x.sec === 'G' ? 'ground' : 'tree', where });
   const kb = new Set(B.map(key)), ka = new Set(A.map(key)); A.forEach(x => rows2.push(mk(x, kb.has(key(x)) ? 'both' : 'P1'))); B.filter(x => !ka.has(key(x))).forEach(x => rows2.push(mk(x, 'P2')));
   rows2.date = last.P1 || last.P2 || ''; return rows2; }
 async function saveLeafImport(plan) { const r = LIMP; if (!r) return; const m = $('#lmsg'); if (!navigator.onLine) { m.textContent = 'Saving needs signal.'; return; } m.textContent = 'Saving…';
-  const V = [], RC = []; ORCH.forEach(o => { if (r[o]) { V.push(...r[o].vals); RC.push(...r[o].recs); } });
+  const V = [], RC = []; ORCH.forEach(o => { if (r[o]) { V.push(...r[o].vals); RC.push(...r[o].recs.map(({ grp, ...x }) => x)); } });
   try { for (let i = 0; i < V.length; i += 500) { const { error } = await sb.from('leaf_import').upsert(V.slice(i, i + 500), { onConflict: 'orch,sample_date,sym' }); if (error) throw error; }
     for (let i = 0; i < RC.length; i += 500) { const { error } = await sb.from('leaf_recs').upsert(RC.slice(i, i + 500), { onConflict: 'orch,rec_date,sec,product' }); if (error) throw error; }
   } catch (err) { m.textContent = 'Not saved: ' + (err.message || err) + (/relation|does not exist/.test(err.message || '') ? ' (run sprays.sql in Supabase first)' : ''); return; }
   m.textContent = 'Saved. The graphs now include these results.'; await loadLeafImports(); drawLeaf();
   if (plan) { const rows2 = latestRec(r);
-    const rd = rows2.date; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', rec: rows2.map(x => ({ p: x.p, rate: x.rate, unit: x.unit, cat: x.cat, where: x.where })), passes: [rows2.filter(x => x.cat === 'G'), rows2.filter(x => x.cat !== 'G')].filter(P => P.length), fsplit: 3 });
-    $('#pem').textContent = 'Granular is pass 1. The foliar products are split into 3 sprays so nothing that reacts is mixed; tap 1 or 2 sprays above to combine them. You can add disease, insect or weed products to any pass, then Save plan.'; } }
+    const rd = rows2.date; openPlan({ title: `Shortlands recommendation ${rd}`, source: 'Shortlands (leaf sap)', rec: rows2.map(x => ({ p: x.p, rate: x.rate, unit: x.unit, cat: x.cat, where: x.where })), passes: freddiePasses(rows2) });
+    const nF = freddiePasses(rows2).length - (rows2.some(x => x.cat === 'G') ? 1 : 0); $('#pem').textContent = `Pass 1 is all the granular as one application (split it on site by logging what was put down each day). Then ${nF} foliar spray${nF === 1 ? '' : 's'} in Freddie's order, grouped as on his sheet. You can add disease, insect or weed products to any pass, then Save plan.`; } }
 
 /* ---------- rain ---------- */
 const WX = { lat: -28.6337, lon: 29.0010, fc: null, hist: null, src: 'model', per: 'cal', yrs: null, day: null, busy: false };
