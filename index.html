@@ -201,10 +201,9 @@
 <section class="view" id="feed"><div class="wrap">
   <div class="head"><h2>Sprays and fertiliser</h2>
   <span class="seg" id="fo"><button data-o="all" aria-pressed="true">Both</button><button data-o="P1" aria-pressed="false">P1</button><button data-o="P2" aria-pressed="false">P2</button></span></div>
-  <div class="panel" id="jobs"><h3 style="margin-top:0">Spray jobs</h3><p class="small muted">Ready-made sprays. Tap "+1 tank done" each time a tank is sprayed out; the app adds them up and checks the job against the programme.</p><div id="jobl"></div></div>
-  <div class="panel" id="plans"><div class="head" style="margin:0"><h3 style="margin:0">Plans</h3><button class="btn alt" id="newplan" type="button">New plan</button></div>
-    <p class="small muted">Programmes from Shortlands (fertiliser), and from your disease, insect and weed advisers. Each pass is done in order; the foreman ticks a pass off by logging it.</p>
-    <div id="planl"></div></div>
+  <div class="panel" id="plans"><div class="head" style="margin:0"><h3 style="margin:0">To do</h3><button class="btn alt" id="newplan" type="button">New plan</button></div>
+    <p class="small muted">The latest plan is at the top. Tap a line to open or close it. Log each day's tanks or rows as you go; stop any time and carry on the next day.</p>
+    <div id="planl"></div><div id="jobl"></div></div>
   <div class="panel" id="pedit" hidden><h3 id="pet">New plan</h3>
     <form class="f" id="pef">
       <label>Title<input name="title" required placeholder="e.g. Shortlands recommendation Jan 2026"></label>
@@ -218,6 +217,7 @@
       <div class="cols"><button class="btn" type="submit">Save plan</button><button class="btn alt" type="button" id="pecancel">Cancel</button></div>
       <p class="small" id="pem" role="status"></p>
     </form></div>
+  <div class="panel" id="donep"><h3 style="margin-top:0">Completed</h3><div id="donel"></div></div>
   <div class="panel"><h3>Log an application</h3><p class="small panel" id="afplan" hidden></p>
   <form class="f" id="af">
     <label>Which spray is this?<select id="afpick"><option value="">Not from a plan</option></select></label>
